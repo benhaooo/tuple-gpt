@@ -1,5 +1,5 @@
 <template>
-  <ScrollArea ref="listRef" class="h-full">
+  <ScrollArea ref="listRef" class="h-full" @scroll="handleScroll">
     <div class="p-3 space-y-5">
       <TurnBubble
         v-for="turn in turns"
@@ -7,9 +7,6 @@
         :turn="turn"
         :assistant-meta="getAssistantMeta(turn)"
         :actions-disabled="isStreaming"
-        @regenerate="id => $emit('regenerate', id)"
-        @delete="id => $emit('delete', id)"
-        @edit-save="payload => $emit('edit-save', payload)"
         @edit-resend="payload => $emit('edit-resend', payload)"
       />
     </div>
@@ -17,10 +14,10 @@
 </template>
 
 <script setup lang="ts">
-import type { ComponentPublicInstance } from 'vue'
-import { computed, ref, watch, nextTick } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { ChatTurn, Provider } from '@tuple-gpt/chat-core'
 import { getContentText } from '@tuple-gpt/chat-core'
+import { useStickyAutoScroll } from '#composables/useStickyAutoScroll'
 import TurnBubble from './TurnBubble.vue'
 import { ScrollArea } from '@tuple-gpt/ui-vue'
 
@@ -36,25 +33,16 @@ const props = withDefaults(
 )
 
 defineEmits<{
-  (e: 'regenerate', turnId: string): void
-  (e: 'delete', turnId: string): void
-  (e: 'edit-save', payload: { turnId: string; content: string }): void
   (e: 'edit-resend', payload: { turnId: string; content: string }): void
 }>()
 
-const listRef = ref<ComponentPublicInstance | null>(null)
+const listRef = ref<InstanceType<typeof ScrollArea> | null>(null)
+const { handleScroll, scrollToBottomIfNeeded } = useStickyAutoScroll({
+  getViewport: () => listRef.value?.viewportElement,
+})
 const providerNameById = computed(
   () => new Map(props.providers.map(provider => [provider.id, provider.name])),
 )
-
-function scrollToBottom() {
-  nextTick(() => {
-    const root = listRef.value?.$el as HTMLElement | undefined
-    const viewport = root?.querySelector('[data-slot="scroll-area-viewport"]') as HTMLElement | null
-    if (!viewport) return
-    viewport.scrollTop = viewport.scrollHeight
-  })
-}
 
 function getAssistantMeta(turn: ChatTurn) {
   const providerName = providerNameById.value.get(turn.providerId) ?? '未知服务商'
@@ -73,6 +61,6 @@ function getTurnSignature(turn: ChatTurn) {
 
 watch(
   () => props.turns.map(getTurnSignature).join('|'),
-  () => scrollToBottom(),
+  () => scrollToBottomIfNeeded(),
 )
 </script>

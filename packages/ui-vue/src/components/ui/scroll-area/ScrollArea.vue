@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { ScrollAreaRootProps } from 'reka-ui'
-import type { HTMLAttributes, VNodeRef } from 'vue'
+import type { ComponentPublicInstance, HTMLAttributes } from 'vue'
 import { reactiveOmit } from '@vueuse/core'
 import { ScrollAreaCorner, ScrollAreaRoot, ScrollAreaViewport } from 'reka-ui'
+import { computed, ref } from 'vue'
 import { cn } from '#lib/utils'
 import ScrollBar from './ScrollBar.vue'
 
@@ -10,7 +11,6 @@ const props = defineProps<
   ScrollAreaRootProps & {
     class?: HTMLAttributes['class']
     viewportClass?: HTMLAttributes['class']
-    viewportRef?: VNodeRef
   }
 >()
 
@@ -18,7 +18,17 @@ const emit = defineEmits<{
   scroll: [event: Event]
 }>()
 
-const delegatedProps = reactiveOmit(props, 'class', 'viewportClass', 'viewportRef')
+type ScrollAreaViewportExpose = ComponentPublicInstance & {
+  viewportElement?: HTMLElement
+}
+
+const delegatedProps = reactiveOmit(props, 'class', 'viewportClass')
+const viewportComponentRef = ref<ScrollAreaViewportExpose | null>(null)
+const viewportElement = computed(() => viewportComponentRef.value?.viewportElement ?? null)
+
+defineExpose({
+  viewportElement,
+})
 </script>
 
 <template>
@@ -35,7 +45,7 @@ const delegatedProps = reactiveOmit(props, 'class', 'viewportClass', 'viewportRe
           props.viewportClass,
         )
       "
-      :ref="props.viewportRef"
+      ref="viewportComponentRef"
       @scroll="emit('scroll', $event)"
     >
       <slot />

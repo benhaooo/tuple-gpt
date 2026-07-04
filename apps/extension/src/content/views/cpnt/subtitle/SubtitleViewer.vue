@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref, watch, nextTick, type ComponentPublicInstance } from 'vue'
-import { VideoType } from '@/utils/subtitlesApi'
+import { ref, watch, nextTick } from 'vue'
+import { VideoType, type SubtitleLanguageInfo } from '@/utils/subtitlesApi'
 import { useSettingsStore } from '@tuple-gpt/chat-vue'
 import {
   ClipboardDocumentIcon,
@@ -17,7 +17,7 @@ const props = defineProps<{
   isLoading: boolean
   error: string | null
   subtitlesContent: string
-  selectedSubtitle: any
+  selectedSubtitle?: SubtitleLanguageInfo
   activeSubtitleIndex: number | null
 }>()
 
@@ -39,7 +39,7 @@ watch(
   },
 )
 const bilingualMode = ref(false)
-const subtitlesRef = ref<HTMLElement | null>(null) // 字幕容器引用
+const subtitlesScrollRef = ref<InstanceType<typeof ScrollArea> | null>(null) // 字幕滚动容器引用
 const copySuccess = ref(false)
 const isUserScrolling = ref(false) // 用户是否正在手动滚动
 const userScrollTimer = ref<ReturnType<typeof setTimeout> | null>(null) // 用户滚动计时器
@@ -49,10 +49,6 @@ const isTranscribing = ref(false)
 const transcriptionProgress = ref('')
 
 const settingsStore = useSettingsStore()
-
-const setSubtitlesViewport = (el: Element | ComponentPublicInstance | null) => {
-  subtitlesRef.value = el instanceof HTMLElement ? el : null
-}
 
 const toggleBilingual = () => {
   bilingualMode.value = !bilingualMode.value
@@ -88,7 +84,7 @@ const scrollToCurrentSubtitle = (index: number) => {
   // 如果用户正在手动滚动，不执行自动滚动
   if (isUserScrolling.value) return
 
-  const container = subtitlesRef.value
+  const container = subtitlesScrollRef.value?.viewportElement
   if (!container) return
 
   const targetElement = container.querySelectorAll('.subtitle-item')[index] as HTMLElement
@@ -273,9 +269,9 @@ watch(
     <!-- 字幕列表 -->
     <ScrollArea
       v-else
+      ref="subtitlesScrollRef"
       class="max-h-96"
       viewport-class="max-h-96 scroll-smooth"
-      :viewport-ref="setSubtitlesViewport"
       @scroll="handleUserScroll"
     >
       <div class="space-y-1 pr-2">

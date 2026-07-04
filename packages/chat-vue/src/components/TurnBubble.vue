@@ -35,20 +35,11 @@
               </Button>
               <Button
                 size="sm"
-                variant="outline"
-                class="h-7 rounded-md border-border/60 px-2.5 text-[11px] shadow-none"
-                :disabled="!canSubmitEdit || actionsDisabled"
-                @click="handleSaveEdit"
-              >
-                保存
-              </Button>
-              <Button
-                size="sm"
                 class="h-7 rounded-md px-2.5 text-[11px] shadow-none"
                 :disabled="!canSubmitEdit || actionsDisabled"
                 @click="handleResendEdit"
               >
-                重新发送
+                发送
               </Button>
             </div>
           </div>
@@ -181,15 +172,6 @@
           <!-- Error state -->
           <div v-if="turnError" class="mt-2 pt-2 border-t border-destructive/20">
             <p class="text-xs text-destructive">{{ turnError }}</p>
-            <Button
-              v-if="hasUserMessage"
-              @click="$emit('regenerate', turn.id)"
-              variant="link"
-              class="mt-1 h-auto p-0 text-xs text-destructive hover:text-destructive/80"
-              :disabled="actionsDisabled"
-            >
-              重试
-            </Button>
           </div>
         </div>
 
@@ -209,27 +191,6 @@
               <ClipboardDocumentIcon v-else class="h-3.5 w-3.5" />
             </button>
 
-            <button
-              v-if="hasUserMessage"
-              @click="$emit('regenerate', turn.id)"
-              type="button"
-              :disabled="actionsDisabled"
-              class="inline-flex items-center justify-center rounded-md p-1 text-muted-foreground/80 hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
-              title="重新生成"
-            >
-              <ArrowPathIcon class="h-3.5 w-3.5" />
-            </button>
-
-            <button
-              @click="$emit('delete', turn.id)"
-              type="button"
-              :disabled="actionsDisabled"
-              class="inline-flex items-center justify-center rounded-md p-1 text-muted-foreground/80 hover:bg-destructive/10 hover:text-destructive disabled:cursor-not-allowed disabled:opacity-40"
-              title="删除本轮"
-            >
-              <TrashIcon class="h-3.5 w-3.5" />
-            </button>
-
             <span
               class="ml-1 shrink-0 border-l border-border/60 pl-2 text-[10px] leading-none text-muted-foreground/55"
             >
@@ -247,10 +208,9 @@ import { computed, ref, watch } from 'vue'
 import {
   DocumentIcon,
   DocumentTextIcon,
-  TrashIcon,
+  LinkIcon,
   ClipboardDocumentIcon,
   CheckIcon,
-  ArrowPathIcon,
   PencilSquareIcon,
 } from '@heroicons/vue/24/outline'
 import { getContentText } from '@tuple-gpt/chat-core'
@@ -289,10 +249,7 @@ const props = withDefaults(
   },
 )
 
-defineEmits<{
-  (e: 'regenerate', turnId: string): void
-  (e: 'delete', turnId: string): void
-  (e: 'edit-save', payload: { turnId: string; content: string }): void
+const emit = defineEmits<{
   (e: 'edit-resend', payload: { turnId: string; content: string }): void
 }>()
 
@@ -302,7 +259,6 @@ const isEditing = ref(false)
 const draftContent = ref('')
 
 const userMessage = computed(() => props.turn.messages.find(m => m.role === 'user'))
-const hasUserMessage = computed(() => !!userMessage.value)
 const isStreaming = computed(() => props.turn.messages.some(m => m.status === 'streaming'))
 
 const userTextContent = computed(() => {
@@ -419,14 +375,10 @@ function cancelEditing() {
   isEditing.value = false
 }
 
-function handleSaveEdit() {
-  if (!canSubmitEdit.value || props.actionsDisabled) return
-  isEditing.value = false
-}
-
 function handleResendEdit() {
   if (!canSubmitEdit.value || props.actionsDisabled) return
   isEditing.value = false
+  emit('edit-resend', { turnId: props.turn.id, content: draftContent.value.trim() })
 }
 
 function copyUserContent() {

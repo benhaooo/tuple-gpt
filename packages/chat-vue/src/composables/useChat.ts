@@ -99,11 +99,8 @@ export function useChat() {
     setActiveConversation: (id: string) => runtime.setActiveConversation(id),
     deleteConversation: (id: string) => runtime.deleteConversation(id),
     renameConversation: (id: string, title: string) => runtime.renameConversation(id, title),
-    deleteTurn: (turnId: string) => runtime.deleteTurn(turnId),
     retryLastTurn: () => runtime.retryLastTurn(getActiveRequestConfig()),
-    saveUserMessage: (turnId: string, content: string) => runtime.saveUserMessage(turnId, content),
     resendTurn: (turnId: string, content: string) =>
       runtime.resendTurn(turnId, content, getActiveRequestConfig()),
-    regenerateTurn: (turnId: string) => runtime.regenerateTurn(turnId, getActiveRequestConfig()),
   }
 }
