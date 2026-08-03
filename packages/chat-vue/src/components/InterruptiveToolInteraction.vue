@@ -4,8 +4,9 @@
     <component
       :is="interactiveComponent"
       v-if="interactiveComponent && pendingToolCall"
-      :tool-call-id="pendingToolCall.toolCallId"
-      :arguments="pendingToolCall.arguments"
+      :interaction-id="pendingToolCall.interactionId"
+      :message="pendingToolCall.interactionMessage"
+      :payload="pendingToolCall.interactionPayload"
       :result="undefined"
       @submit="handleSubmit"
     />
@@ -13,9 +14,9 @@
     <!-- 降级显示：如果没有找到对应的组件 -->
     <div
       v-else
-      class="overflow-hidden rounded-3xl border-2 border-amber-500/60 bg-amber-500/5 p-4 text-sm text-muted-foreground"
+      class="overflow-hidden rounded-lg border-2 border-amber-500/60 bg-amber-500/5 p-4 text-sm text-muted-foreground"
     >
-      <p>未知的交互类型: {{ pendingToolCall?.toolName }}</p>
+      <p>未知的交互类型: {{ pendingToolCall?.interactionKind }}</p>
     </div>
   </div>
 </template>
@@ -23,12 +24,14 @@
 <script setup lang="ts">
 import { computed, type Component } from 'vue'
 import { useChat } from '../composables/useChat'
-import { useToolRegistry } from '../composables/useToolRegistry'
 import ToolAskUser from './tools/ToolAskUser.vue'
+import ToolApproval from './tools/ToolApproval.vue'
+import { usePlatform } from '../composables/usePlatform'
 
 // 注册所有交互式工具组件
-const interactiveToolComponents: Record<string, Component> = {
-  ToolAskUser,
+const defaultInteractionRenderers: Record<string, Component> = {
+  ask_user: ToolAskUser,
+  'browser.approval': ToolApproval,
 }
 
 export interface PendingToolCall {
@@ -36,29 +39,50 @@ export interface PendingToolCall {
   toolCallId: string
   toolName: string
   arguments: string
+  interactionId: string
+  interactionKind: string
+  interactionMessage?: string
+  interactionPayload?: unknown
 }
 
 const props = defineProps<{
   pendingToolCall: PendingToolCall | null
 }>()
 
-const { resolveToolCall } = useChat()
-const { getInteractiveComponent } = useToolRegistry()
+const { resolveInteraction } = useChat()
+const platform = usePlatform()
 
 // 获取当前待交互工具对应的组件
 const interactiveComponent = computed(() => {
   if (!props.pendingToolCall) return undefined
-  const componentName = getInteractiveComponent(props.pendingToolCall.toolName)
-  if (!componentName) return undefined
-  return interactiveToolComponents[componentName]
+  return (
+    platform.interactionRenderers[props.pendingToolCall.interactionKind] ??
+    defaultInteractionRenderers[props.pendingToolCall.interactionKind]
+  )
 })
 
-function handleSubmit(payload: { toolCallId: string; result: string }) {
+function handleSubmit(payload: {
+  interactionId: string
+  result?: string
+  decision?: 'approve' | 'deny'
+}) {
   if (!props.pendingToolCall) return
-  void resolveToolCall(props.pendingToolCall.turnId, {
-    toolCallId: payload.toolCallId,
-    type: 'result',
-    content: payload.result,
+  if (payload.decision === 'approve') {
+    void resolveInteraction(props.pendingToolCall.turnId, payload.interactionId, {
+      type: 'approve',
+    })
+    return
+  }
+  if (payload.decision === 'deny') {
+    void resolveInteraction(props.pendingToolCall.turnId, payload.interactionId, {
+      type: 'deny',
+      error: { code: 'USER_DENIED', message: 'The user denied this action.' },
+    })
+    return
+  }
+  void resolveInteraction(props.pendingToolCall.turnId, payload.interactionId, {
+    type: 'output',
+    output: { parts: [{ type: 'text', text: payload.result ?? '' }] },
   })
 }
 </script>

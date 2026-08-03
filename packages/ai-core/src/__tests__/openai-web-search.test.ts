@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createOpenAITransport } from '../transport/providers/openai'
-import type { ToolDefinition } from '../types'
+import type { ToolSpec } from '../types'
 import { collect, createReadableStream } from './helpers'
 
 function createSSEStream(chunks: Record<string, unknown>[]): ReadableStream<Uint8Array> {
@@ -47,11 +47,11 @@ describe('createOpenAITransport web search', () => {
       },
     ])
     const transport = createOpenAITransport()
-    const tools: ToolDefinition[] = [
+    const tools: ToolSpec[] = [
       {
         name: 'lookup',
         description: 'Lookup data',
-        parameters: { type: 'object', properties: {} },
+        inputSchema: { type: 'object', properties: {} },
       },
     ]
 

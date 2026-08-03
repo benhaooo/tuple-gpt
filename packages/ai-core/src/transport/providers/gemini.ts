@@ -1,6 +1,7 @@
-import type { PipelineOutput, StreamEvent, Message, ToolDefinition } from '../../types'
+import type { PipelineOutput, StreamEvent, Message, ToolSpec } from '../../types'
 import { Role, StreamEventType, FinishReason } from '../../types'
 import type { Transport } from '../transport'
+import { getToolCallInput } from './tool-input'
 
 /**
  * Convert internal Message[] into Gemini wire `contents`. Tool results
@@ -48,7 +49,7 @@ function formatMessages(messages: Message[]): {
           parts.push({
             functionCall: {
               name: part.toolCall.name,
-              args: JSON.parse(part.toolCall.arguments || '{}'),
+              args: getToolCallInput(part),
             },
           })
           if (part.result !== undefined) {
@@ -77,14 +78,14 @@ function formatWebSearchTool(): unknown {
   return { google_search: {} }
 }
 
-function formatTools(tools: ToolDefinition[] = [], webSearch?: boolean): unknown[] {
+function formatTools(tools: ToolSpec[] = [], webSearch?: boolean): unknown[] {
   const formatted: unknown[] = []
   if (tools.length > 0) {
     formatted.push({
       functionDeclarations: tools.map(tool => ({
         name: tool.name,
         description: tool.description,
-        parameters: tool.parameters,
+        parameters: tool.inputSchema,
       })),
     })
   }

@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { prepareRegenerateTurn, prepareResendTurn, prepareSendMessage } from '../flow'
-import type { ChatTurn, Conversation } from '#types'
+import type { AgentRunConfig, ChatTurn, Conversation } from '#types'
 
 const timestamp = '2026-04-29T00:00:00.000Z'
+
+const runConfig: AgentRunConfig = {
+  providerId: 'provider-1',
+  model: 'model-1',
+  modelCapabilities: { inputModalities: ['text'] },
+  maxSteps: 10,
+  tools: [],
+  resources: [],
+  promptVersion: 'test-v1',
+}
 
 function createIdFactory(ids: string[]) {
   return () => {
@@ -19,9 +29,11 @@ function text(value: string) {
 function turn(id: string, userId: string, assistantId: string, userText: string): ChatTurn {
   return {
     id,
-    status: 'done',
+    status: 'completed',
     providerId: 'provider-1',
     model: 'model-1',
+    runConfig,
+    interactionResolutions: [],
     startedAt: timestamp,
     endedAt: timestamp,
     messages: [
@@ -58,8 +70,7 @@ function conversation(): Conversation {
 describe('turn flow preparation', () => {
   it('prepares a new conversation and user turn for send', () => {
     const result = prepareSendMessage({
-      providerId: 'provider-1',
-      model: 'model-1',
+      runConfig,
       content: 'hello',
       createId: createIdFactory(['conv-1', 'msg-1', 'turn-1']),
       now: () => timestamp,

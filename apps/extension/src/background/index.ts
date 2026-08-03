@@ -2,8 +2,11 @@ import { registerBackgroundStreamHandlers } from '../utils/ai-stream'
 import { registerRpcHandlers, tabClient } from '../utils/messages'
 import { chat } from '@tuple-gpt/ai-core'
 import { toProviderConfig, type Provider } from '@tuple-gpt/chat-core'
+import { registerBrowserAgentService } from '../browser-agent/background/service'
 
 console.log('Tuple-GPT background script loaded')
+
+registerBrowserAgentService()
 
 // 仅广播视频页域名下的 URL 变化；是否真的需要响应（视频是否真的换了），由各 content script 自己判断。
 const VIDEO_URL_PATTERNS = [

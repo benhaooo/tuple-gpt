@@ -1,5 +1,5 @@
 import type { Message } from './message'
-import type { ToolDefinition } from './tool'
+import type { ToolSpec } from './tool'
 import type { ProviderConfig } from './provider'
 
 export interface RequestOptions {
@@ -12,14 +12,14 @@ export interface RequestOptions {
 
 export interface PipelineInput {
   messages: Message[]
-  tools?: ToolDefinition[]
+  tools?: ToolSpec[]
   provider: ProviderConfig
   options?: RequestOptions
 }
 
 export interface PipelineOutput {
   messages: Message[]
-  tools?: ToolDefinition[]
+  tools?: ToolSpec[]
   provider: ProviderConfig
   options?: RequestOptions
 }

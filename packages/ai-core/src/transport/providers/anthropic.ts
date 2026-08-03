@@ -6,11 +6,13 @@ import type {
   ReasoningContentPart,
   StreamEvent,
   Message,
-  ToolDefinition,
+  ToolOutput,
+  ToolSpec,
 } from '../../types'
 import { Role, StreamEventType, FinishReason } from '../../types'
 import type { Transport } from '../transport'
 import { parseSSE } from '../sse-parser'
+import { getToolCallInput } from './tool-input'
 
 /**
  * Convert internal Message[] into Anthropic wire messages. Tool results
@@ -53,13 +55,13 @@ function formatMessages(messages: Message[]): { system?: string; messages: unkno
             type: 'tool_use',
             id: part.toolCall.id,
             name: part.toolCall.name,
-            input: JSON.parse(part.toolCall.arguments || '{}'),
+            input: getToolCallInput(part),
           })
-          if (part.result !== undefined) {
+          if (part.output !== undefined || part.result !== undefined) {
             toolResults.push({
               type: 'tool_result',
               tool_use_id: part.toolCall.id,
-              content: part.result,
+              content: part.output ? formatToolResultContent(part.output) : part.result,
               is_error: part.isError,
             })
           }
@@ -87,11 +89,27 @@ function formatMessages(messages: Message[]): { system?: string; messages: unkno
   return { system, messages: formatted }
 }
 
-function formatTools(tools: ToolDefinition[]): unknown[] {
+/**
+ * Tool results become the `content` array of a tool_result block, so an image
+ * part rides along with the text instead of being appended as an extra user
+ * message — matching Anthropic's own tool-result-with-image format.
+ */
+function formatToolResultContent(output: ToolOutput): unknown[] {
+  return output.parts.map(part =>
+    part.type === 'text'
+      ? { type: 'text', text: part.text }
+      : {
+          type: 'image',
+          source: { type: 'base64', media_type: part.mimeType, data: part.data },
+        },
+  )
+}
+
+function formatTools(tools: ToolSpec[]): unknown[] {
   return tools.map(tool => ({
     name: tool.name,
     description: tool.description,
-    input_schema: tool.parameters,
+    input_schema: tool.inputSchema,
   }))
 }
 

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createGeminiInteractionsTransport } from '../transport/providers/gemini-interactions'
 import { StreamEventType } from '../types'
-import type { ToolDefinition } from '../types'
+import type { ToolSpec } from '../types'
 import { collect, createReadableStream } from './helpers'
 
 function createSSEStream(events: Array<{ event: string; data: Record<string, unknown> }>) {
@@ -54,11 +54,11 @@ describe('createGeminiInteractionsTransport', () => {
         },
       },
     ])
-    const tools: ToolDefinition[] = [
+    const tools: ToolSpec[] = [
       {
         name: 'lookup',
         description: 'Lookup data',
-        parameters: { type: 'object', properties: {} },
+        inputSchema: { type: 'object', properties: {} },
       },
     ]
     const transport = createGeminiInteractionsTransport()

@@ -24,7 +24,6 @@
   "packageManager": "pnpm@10.11.0",
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@types/lodash": "^4.17.23",
     "@types/node": "^22.13.14",
     "@types/uuid": "^10.0.0",
     "@unocss/reset": "^66.5.10",
@@ -52,7 +51,6 @@
     "@heroicons/vue": "^2.2.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "lodash": "^4.17.23",
     "lucide-vue-next": "^0.575.0",
     "marked": "^15.0.12",
     "pinia": "^3.0.3",

@@ -1,5 +1,5 @@
-import type { Tool } from '@tuple-gpt/ai-core'
-import type { ChatMessage, ChatTurn, Conversation, Provider } from './types'
+import type { ToolRegistry } from '@tuple-gpt/ai-core'
+import type { ChatMessage, ChatTurn, Conversation, ModelCapabilities, Provider } from './types'
 import { cloneContent } from './content'
 
 export type MaybePromise<T> = T | Promise<T>
@@ -15,12 +15,16 @@ export interface ChatStorage {
   subscribe?(listener: (snapshot: ChatStorageSnapshot) => void): () => void
 }
 
-export interface ActiveChatRequestConfig {
-  provider: Provider
-  model: string
-  tools?: Tool[]
-  maxTurns?: number
-}
+export type ProviderResolver = (providerId: string) => MaybePromise<Provider | undefined>
+export type ToolRegistryResolver = () => MaybePromise<ToolRegistry>
+export type ModelCapabilitiesResolver = (
+  providerId: string,
+  model: string,
+) => MaybePromise<ModelCapabilities>
+
+export type PromptProvider = (
+  version?: string,
+) => MaybePromise<{ version: string; text: string } | undefined>
 
 export interface ChatSnapshot extends ChatStorageSnapshot {
   activeConversation?: Conversation
@@ -37,12 +41,16 @@ export function cloneMessage(message: ChatMessage): ChatMessage {
     ...message,
     content: cloneContent(message.content),
     attachments: message.attachments?.map(attachment => ({ ...attachment })),
+    resources: message.resources?.map(resource => ({
+      ...resource,
+      metadata: structuredClone(resource.metadata),
+    })),
   }
 }
 
 export function cloneTurn(turn: ChatTurn): ChatTurn {
   return {
-    ...turn,
+    ...structuredClone(turn),
     messages: turn.messages.map(cloneMessage),
   }
 }

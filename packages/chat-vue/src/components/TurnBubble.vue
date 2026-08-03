@@ -281,7 +281,7 @@ const nonImageAttachments = computed(
 const turnError = computed(() => {
   const lastMsg = props.turn.messages[props.turn.messages.length - 1]
   if (lastMsg?.status === 'error') return lastMsg.error || '请求失败'
-  if (props.turn.status === 'error') return props.turn.error || '请求失败'
+  if (props.turn.status === 'failed') return props.turn.error || '请求失败'
   return ''
 })
 

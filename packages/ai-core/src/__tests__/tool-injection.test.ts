@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest'
 import { injectTools } from '../pipeline/steps/tool-injection'
 import { createMockInput } from './helpers'
-import type { ToolDefinition } from '../types'
+import type { ToolSpec } from '../types'
 
-const tool: ToolDefinition = {
+const tool: ToolSpec = {
   name: 'echo',
   description: 'echoes input',
-  parameters: { type: 'object', properties: { text: { type: 'string' } } },
+  inputSchema: { type: 'object', properties: { text: { type: 'string' } } },
 }
 
 describe('injectTools', () => {
@@ -18,7 +18,7 @@ describe('injectTools', () => {
   })
 
   it('replaces existing tools', () => {
-    const existing: ToolDefinition = { name: 'old', description: 'old', parameters: {} }
+    const existing: ToolSpec = { name: 'old', description: 'old', inputSchema: {} }
     const step = injectTools([tool])
     const input = createMockInput({ tools: [existing] })
     const output = step(input)

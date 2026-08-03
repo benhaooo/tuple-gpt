@@ -1,14 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { FinishReason, ProviderType, StreamEventType } from '@tuple-gpt/ai-core'
+import {
+  FinishReason,
+  ProviderType,
+  StreamEventType,
+  ToolRegistry,
+  defineTool,
+} from '@tuple-gpt/ai-core'
 import { createChatRuntime, type ChatRuntime } from '../chat-runtime'
 import { cloneStorageSnapshot, normalizeStorageSnapshot } from '../ports'
-import type {
-  ActiveChatRequestConfig,
-  ChatSnapshot,
-  ChatStorage,
-  ChatStorageSnapshot,
-} from '../ports'
-import type { ChatTurn, Conversation, Provider } from '#types'
+import type { ChatSnapshot, ChatStorage, ChatStorageSnapshot } from '../ports'
+import type { AgentRunConfig, ChatTurn, Conversation, ModelSelection, Provider } from '#types'
 
 const { chatMock } = vi.hoisted(() => ({ chatMock: vi.fn() }))
 
@@ -30,9 +31,44 @@ const provider: Provider = {
   updatedAt: timestamp,
 }
 
-const requestConfig: ActiveChatRequestConfig = {
-  provider,
+const modelSelection: ModelSelection = {
+  providerId: provider.id,
   model: 'gpt-4o',
+}
+
+const searchTool = defineTool({
+  bindingId: 'builtin:search',
+  providerId: 'builtin',
+  version: 2,
+  effect: 'read',
+  parallelSafe: true,
+  name: 'search',
+  description: 'Search test data',
+  inputSchema: {
+    type: 'object',
+    properties: { q: { type: 'string' } },
+    required: ['q'],
+    additionalProperties: false,
+  },
+  execute: async () => ({
+    type: 'completed',
+    output: { parts: [{ type: 'text', text: 'found' }] },
+  }),
+})
+
+const toolRegistry = new ToolRegistry([searchTool])
+
+function runConfig(overrides: Partial<AgentRunConfig> = {}): AgentRunConfig {
+  return {
+    providerId: provider.id,
+    model: 'gpt-4o',
+    modelCapabilities: { inputModalities: ['text'] },
+    maxSteps: 10,
+    tools: toolRegistry.snapshot(),
+    resources: [],
+    promptVersion: 'test-v1',
+    ...overrides,
+  }
 }
 
 function text(value: string) {
@@ -42,9 +78,11 @@ function text(value: string) {
 function turn(id: string, userId = `${id}-u`, assistantId = `${id}-a`): ChatTurn {
   return {
     id,
-    status: 'done',
+    status: 'completed',
     providerId: provider.id,
     model: 'gpt-4o',
+    runConfig: runConfig(),
+    interactionResolutions: [],
     startedAt: timestamp,
     endedAt: timestamp,
     messages: [
@@ -63,6 +101,42 @@ function turn(id: string, userId = `${id}-u`, assistantId = `${id}-a`): ChatTurn
         status: 'done',
         createdAt: timestamp,
         updatedAt: timestamp,
+      },
+    ],
+  }
+}
+
+function waitingTurn(): ChatTurn {
+  const base = turn('t-wait', 'u-wait', 'a-wait')
+  return {
+    ...base,
+    status: 'waiting_for_interaction',
+    endedAt: undefined,
+    messages: [
+      base.messages[0]!,
+      {
+        ...base.messages[1]!,
+        content: [
+          {
+            type: 'tool_call',
+            toolCall: {
+              id: 'tc-wait',
+              name: 'search',
+              arguments: '{"q":"persisted"}',
+              bindingId: searchTool.bindingId,
+            },
+            status: 'awaiting',
+            bindingVersion: 2,
+            parsedInput: { q: 'persisted' },
+            attempt: 1,
+            interaction: {
+              interactionId: 'interaction-1',
+              kind: 'approval',
+              message: 'Approve search',
+              payload: { query: 'persisted' },
+            },
+          },
+        ],
       },
     ],
   }
@@ -96,6 +170,19 @@ function createTestChatStorage(initial?: Partial<ChatStorageSnapshot>): ChatStor
       snapshot = cloneStorageSnapshot(nextSnapshot)
     },
   }
+}
+
+function createTestRuntime(storage: ChatStorage, registry = toolRegistry): ChatRuntime {
+  return createChatRuntime({
+    storage,
+    providerResolver: providerId => (providerId === provider.id ? provider : undefined),
+    toolRegistry: () => registry,
+    modelCapabilitiesResolver: () => ({ inputModalities: ['text', 'image'] }),
+    promptProvider: version => ({
+      version: version ?? 'test-v1',
+      text: 'Test system prompt',
+    }),
+  })
 }
 
 function createAbortError() {
@@ -133,7 +220,7 @@ describe('chat runtime', () => {
       activeConversationId: 'conv-1',
     })
 
-    const runtime = createChatRuntime({ storage })
+    const runtime = createTestRuntime(storage)
     await runtime.hydrate()
 
     expect(runtime.getSnapshot()).toMatchObject({
@@ -143,6 +230,169 @@ describe('chat runtime', () => {
     })
   })
 
+  it('marks a persisted running turn interrupted without replacing its run snapshot', async () => {
+    const persistedTurn = {
+      ...turn('t-running', 'u-running', 'a-running'),
+      status: 'running' as const,
+      endedAt: undefined,
+      runConfig: runConfig({
+        maxSteps: 7,
+        promptVersion: 'persisted-prompt-v3',
+      }),
+    }
+    const storage = createTestChatStorage({
+      conversations: [conversation({ turns: [persistedTurn] })],
+      activeConversationId: 'conv-1',
+    })
+
+    const runtime = createTestRuntime(storage)
+    await runtime.hydrate()
+
+    expect(runtime.getSnapshot().turns[0]).toMatchObject({
+      id: 't-running',
+      status: 'interrupted',
+      runConfig: {
+        maxSteps: 7,
+        promptVersion: 'persisted-prompt-v3',
+        tools: [{ bindingId: 'builtin:search', version: 2 }],
+      },
+    })
+  })
+
+  it('resumes a persisted interaction with the original run snapshot and resolution', async () => {
+    const storage = createTestChatStorage({
+      conversations: [conversation({ turns: [waitingTurn()] })],
+      activeConversationId: 'conv-1',
+    })
+    chatMock.mockImplementation(async function* () {
+      yield {
+        type: StreamEventType.ToolResult,
+        toolCallId: 'tc-wait',
+        result: 'found',
+        output: { parts: [{ type: 'text', text: 'found' }] },
+      }
+      yield { type: StreamEventType.TextDelta, text: 'continued' }
+      yield { type: StreamEventType.Finish, finishReason: FinishReason.Stop }
+    })
+
+    const runtime = createTestRuntime(storage)
+    await runtime.hydrate()
+    await runtime.resolveInteraction('t-wait', 'interaction-1', { type: 'approve' })
+
+    const [, callConfig] = chatMock.mock.calls[0]!
+    expect(callConfig).toMatchObject({
+      resolutions: [
+        {
+          type: 'approve',
+          toolCallId: 'tc-wait',
+          interactionId: 'interaction-1',
+        },
+      ],
+      maxTurns: 10,
+    })
+    expect(callConfig.tools.getByBindingId('builtin:search')).toMatchObject({
+      version: 2,
+      spec: { name: 'search' },
+    })
+
+    const resumed = runtime.getSnapshot().turns[0]
+    expect(resumed).toMatchObject({
+      status: 'completed',
+      interactionResolutions: [
+        {
+          interactionId: 'interaction-1',
+          toolCallId: 'tc-wait',
+          resolution: { type: 'approve' },
+        },
+      ],
+    })
+    expect(resumed?.messages[1]?.content[0]).toMatchObject({
+      type: 'tool_call',
+      status: 'resolved',
+      result: 'found',
+      bindingVersion: 2,
+      parsedInput: { q: 'persisted' },
+      attempt: 1,
+      resolution: {
+        type: 'approve',
+        toolCallId: 'tc-wait',
+        interactionId: 'interaction-1',
+      },
+      output: { parts: [{ type: 'text', text: 'found' }] },
+    })
+  })
+
+  it('restores snapshot schema while borrowing only the active executor', async () => {
+    const changedTool = defineTool({
+      ...searchTool,
+      name: 'renamed_search',
+      description: searchTool.spec.description,
+      inputSchema: {
+        type: 'object',
+        properties: { q: { type: 'integer' } },
+        required: ['q'],
+        additionalProperties: false,
+      },
+      execute: searchTool.execute,
+    })
+    const storage = createTestChatStorage({
+      conversations: [conversation({ turns: [waitingTurn()] })],
+      activeConversationId: 'conv-1',
+    })
+    chatMock.mockImplementation(async function* () {
+      yield { type: StreamEventType.Finish, finishReason: FinishReason.Stop }
+    })
+
+    const runtime = createTestRuntime(storage, new ToolRegistry([changedTool]))
+    await runtime.hydrate()
+    await runtime.resolveInteraction('t-wait', 'interaction-1', { type: 'approve' })
+
+    const [, callConfig] = chatMock.mock.calls[0]!
+    const restoredBinding = callConfig.tools.getByBindingId(searchTool.bindingId)
+    expect(restoredBinding?.spec.name).toBe(searchTool.spec.name)
+    expect(restoredBinding?.spec.inputSchema).toMatchObject({
+      properties: { q: { type: 'string' } },
+    })
+    expect(restoredBinding?.execute).toBe(changedTool.execute)
+  })
+
+  it('does not borrow an executor from a different provider', async () => {
+    const foreignTool = defineTool({
+      ...searchTool,
+      providerId: 'foreign-provider',
+      name: searchTool.spec.name,
+      description: searchTool.spec.description,
+      inputSchema: searchTool.spec.inputSchema,
+      execute: searchTool.execute,
+    })
+    const storage = createTestChatStorage({
+      conversations: [conversation({ turns: [waitingTurn()] })],
+      activeConversationId: 'conv-1',
+    })
+    chatMock.mockImplementation(async function* () {
+      yield { type: StreamEventType.Finish, finishReason: FinishReason.Stop }
+    })
+
+    const runtime = createTestRuntime(storage, new ToolRegistry([foreignTool]))
+    await runtime.hydrate()
+    await runtime.resolveInteraction('t-wait', 'interaction-1', { type: 'approve' })
+
+    const [, callConfig] = chatMock.mock.calls[0]!
+    const restoredBinding = callConfig.tools.getByBindingId(searchTool.bindingId)
+    expect(restoredBinding?.execute).not.toBe(foreignTool.execute)
+    await expect(
+      restoredBinding?.execute(
+        { q: 'persisted' },
+        {
+          toolCallId: 'tc-wait',
+          bindingId: searchTool.bindingId,
+          signal: new AbortController().signal,
+          attempt: 2,
+        },
+      ),
+    ).resolves.toMatchObject({ type: 'failed', error: { code: 'TOOL_UNAVAILABLE' } })
+  })
+
   it('sends a message, updates turn state, and persists the conversation', async () => {
     const storage = createTestChatStorage()
     chatMock.mockImplementation(async function* () {
@@ -150,18 +400,20 @@ describe('chat runtime', () => {
       yield { type: StreamEventType.Finish, finishReason: FinishReason.Stop }
     })
 
-    const runtime = createChatRuntime({ storage })
+    const runtime = createTestRuntime(storage)
 
     await runtime.hydrate()
     await runtime.sendMessage({
       content: 'summarize',
-      config: requestConfig,
-      attachments: [
+      modelSelection,
+      resources: [
         {
-          id: 'tab-1',
-          type: 'tab',
+          id: 'browser-tab:1',
+          kind: 'browser.tab',
           title: 'Example',
-          extractedContent: 'page content',
+          uri: 'https://example.com',
+          metadata: { tabId: 1 },
+          capturedAt: timestamp,
         },
       ],
     })
@@ -171,14 +423,23 @@ describe('chat runtime', () => {
     expect(snapshot.isStreaming).toBe(false)
     expect(snapshot.conversations).toHaveLength(1)
     expect(createdTurn).toMatchObject({
-      status: 'done',
+      status: 'completed',
       providerId: provider.id,
       model: 'gpt-4o',
+      runConfig: {
+        providerId: provider.id,
+        model: 'gpt-4o',
+        modelCapabilities: { inputModalities: ['text', 'image'] },
+        maxSteps: 10,
+        tools: [{ bindingId: 'builtin:search', version: 2 }],
+        resources: [{ id: 'browser-tab:1' }],
+        promptVersion: 'test-v1',
+      },
     })
     expect(createdTurn?.messages.map(message => message.role)).toEqual(['user', 'assistant'])
     expect(createdTurn?.messages[0]).toMatchObject({
       content: [{ type: 'text', text: 'summarize' }],
-      attachments: [{ id: 'tab-1' }],
+      resources: [{ id: 'browser-tab:1' }],
     })
     expect(createdTurn?.messages[1]).toMatchObject({
       content: [{ type: 'text', text: 'ok' }],
@@ -192,23 +453,66 @@ describe('chat runtime', () => {
     ])
   })
 
-  it('persists tool result on the tool_call part inside a single turn', async () => {
+  it('persists complete tool invocation state, including parsed input and errors', async () => {
     const storage = createTestChatStorage()
     chatMock.mockImplementation(async function* () {
       yield { type: StreamEventType.ToolCallStart, toolCall: { id: 'tc1', name: 'search' } }
       yield { type: StreamEventType.ToolCallDelta, toolCallId: 'tc1', arguments: '{"q":"x"}' }
       yield { type: StreamEventType.ToolCallEnd, toolCallId: 'tc1' }
       yield { type: StreamEventType.Finish, finishReason: FinishReason.ToolCalls }
-      yield { type: StreamEventType.ToolResult, toolCallId: 'tc1', result: 'found' }
+      yield {
+        type: StreamEventType.ToolCallState,
+        toolCallId: 'tc1',
+        state: {
+          type: 'tool_call',
+          toolCall: {
+            id: 'tc1',
+            name: 'search',
+            arguments: '{"q":"x"}',
+            bindingId: 'builtin:search',
+          },
+          status: 'running',
+          bindingVersion: 2,
+          parsedInput: { q: 'x' },
+          attempt: 1,
+        },
+      }
+      yield {
+        type: StreamEventType.ToolCallState,
+        toolCallId: 'tc1',
+        state: {
+          type: 'tool_call',
+          toolCall: {
+            id: 'tc1',
+            name: 'search',
+            arguments: '{"q":"x"}',
+            bindingId: 'builtin:search',
+          },
+          status: 'failed',
+          bindingVersion: 2,
+          parsedInput: { q: 'x' },
+          attempt: 1,
+          result: '{"error":{"code":"SEARCH_FAILED","message":"offline"}}',
+          error: { code: 'SEARCH_FAILED', message: 'offline', retryable: true },
+          isError: true,
+        },
+      }
+      yield {
+        type: StreamEventType.ToolResult,
+        toolCallId: 'tc1',
+        result: '{"error":{"code":"SEARCH_FAILED","message":"offline"}}',
+        error: { code: 'SEARCH_FAILED', message: 'offline', retryable: true },
+        isError: true,
+      }
       yield { type: StreamEventType.TextDelta, text: 'done' }
       yield { type: StreamEventType.Finish, finishReason: FinishReason.Stop }
     })
 
-    const runtime = createChatRuntime({ storage })
+    const runtime = createTestRuntime(storage)
     await runtime.hydrate()
     await runtime.sendMessage({
       content: 'search',
-      config: requestConfig,
+      modelSelection,
     })
 
     const turn = runtime.getSnapshot().turns[0]
@@ -217,9 +521,21 @@ describe('chat runtime', () => {
     const toolCallPart = turn?.messages[1]?.content.find(p => p.type === 'tool_call')
     expect(toolCallPart).toMatchObject({
       type: 'tool_call',
-      toolCall: { id: 'tc1', name: 'search' },
-      status: 'resolved',
-      result: 'found',
+      toolCall: { id: 'tc1', name: 'search', bindingId: 'builtin:search' },
+      status: 'failed',
+      bindingVersion: 2,
+      parsedInput: { q: 'x' },
+      attempt: 1,
+      result: '{"error":{"code":"SEARCH_FAILED","message":"offline"}}',
+      error: { code: 'SEARCH_FAILED', message: 'offline', retryable: true },
+      isError: true,
+    })
+    const persisted = await loadRequiredSnapshot(storage)
+    expect(persisted.conversations[0]?.turns[0]?.messages[1]?.content[0]).toMatchObject({
+      bindingVersion: 2,
+      parsedInput: { q: 'x' },
+      attempt: 1,
+      error: { code: 'SEARCH_FAILED' },
     })
   })
 
@@ -238,10 +554,10 @@ describe('chat runtime', () => {
       yield { type: StreamEventType.Finish, finishReason: FinishReason.Stop }
     })
 
-    const runtime = createChatRuntime({ storage })
+    const runtime = createTestRuntime(storage)
 
     await runtime.hydrate()
-    await runtime.regenerateTurn('t2', requestConfig)
+    await runtime.regenerateTurn('t2')
 
     const turns = runtime.getSnapshot().turns
     expect(turns.map(item => item.id)).toEqual(['t1', 't2'])
@@ -276,12 +592,12 @@ describe('chat runtime', () => {
       })
     })
 
-    const runtime = createChatRuntime({ storage })
+    const runtime = createTestRuntime(storage)
     await runtime.hydrate()
 
     const sendPromise = runtime.sendMessage({
       content: 'keep going',
-      config: requestConfig,
+      modelSelection,
     })
 
     const streamingSnapshot = await waitForSnapshot(runtime, snapshot => snapshot.isStreaming)
@@ -319,12 +635,12 @@ describe('chat runtime', () => {
       })
     })
 
-    const runtime = createChatRuntime({ storage })
+    const runtime = createTestRuntime(storage)
     await runtime.hydrate()
 
     const sendPromise = runtime.sendMessage({
       content: 'stop me',
-      config: requestConfig,
+      modelSelection,
     })
 
     await waitForSnapshot(runtime, snapshot => snapshot.isStreaming)
@@ -334,7 +650,7 @@ describe('chat runtime', () => {
     expect(runtime.getSnapshot()).toMatchObject({
       isStreaming: false,
       runningTurnIds: [],
-      turns: [{ status: 'aborted' }],
+      turns: [{ status: 'cancelled' }],
     })
   })
 })

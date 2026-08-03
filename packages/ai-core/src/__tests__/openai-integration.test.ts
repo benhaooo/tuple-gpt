@@ -11,7 +11,7 @@ import { createOpenAITransport } from '../transport/providers/openai'
 import { runAgentLoop } from '../agent/agent-loop'
 import { systemPrompt } from '../pipeline/steps/system-prompt'
 import { collect } from './helpers'
-import type { Message, StreamEvent, Tool } from '../types'
+import type { Message, StreamEvent, ToolBinding } from '../types'
 import { defineTool } from '../types'
 
 const API_KEY = process.env.OPENAI_API_KEY
@@ -58,22 +58,30 @@ describeIf('OpenAI Integration', { timeout: 60_000 }, () => {
     it('calls a tool then produces a final text answer', async () => {
       const transport = createOpenAITransport()
 
-      const tools: Tool[] = [
+      const tools: ToolBinding[] = [
         defineTool({
+          bindingId: 'test:get_weather@1',
+          effect: 'read',
           name: 'get_weather',
           description: 'Get current weather for a city',
-          parameters: {
+          inputSchema: {
             type: 'object',
             properties: {
               city: { type: 'string', description: 'City name' },
             },
             required: ['city'],
           },
-          execute: async args => {
-            const { city } = JSON.parse(args)
+          execute: async ({ city }) => {
             return {
-              type: 'result',
-              content: JSON.stringify({ city, temperature: '22°C', condition: 'sunny' }),
+              type: 'completed',
+              output: {
+                parts: [
+                  {
+                    type: 'text',
+                    text: JSON.stringify({ city, temperature: '22°C', condition: 'sunny' }),
+                  },
+                ],
+              },
             }
           },
         }),

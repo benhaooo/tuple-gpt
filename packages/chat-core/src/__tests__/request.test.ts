@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { ProviderType } from '@tuple-gpt/ai-core'
 import {
   buildRequestMessages,
-  formatAttachmentsAsContext,
+  formatResourcesAsContext,
   getBinaryAttachments,
   toMessages,
   toProviderConfig,
 } from '#request'
-import type { ChatMessage, MessageAttachment, Provider } from '#types'
+import type { AgentResource, ChatMessage, Provider } from '#types'
 
 const timestamp = '2026-04-29T00:00:00.000Z'
 
@@ -16,23 +16,25 @@ function text(value: string) {
 }
 
 describe('request helpers', () => {
-  it('formats extracted text attachments as page context', () => {
-    const attachments: MessageAttachment[] = [
+  it('formats live resources as metadata without embedding page content', () => {
+    const resources: AgentResource[] = [
       {
-        id: 'tab-1',
-        type: 'tab',
+        id: 'browser-tab:1',
+        kind: 'browser.tab',
         title: 'Example',
-        url: 'https://example.com',
-        extractedContent: 'hello page',
+        uri: 'https://example.com',
+        metadata: { tabId: 1, windowId: 2 },
+        capturedAt: timestamp,
       },
     ]
 
-    expect(formatAttachmentsAsContext(attachments)).toContain(
-      '<page title="Example" url="https://example.com">\nhello page\n</page>',
-    )
+    const context = formatResourcesAsContext(resources)
+    expect(context).toContain('browser-tab:1')
+    expect(context).toContain('"tabId":1')
+    expect(context).not.toContain('hello page')
   })
 
-  it('builds request messages with attachment context appended to text content', () => {
+  it('builds request messages with resource metadata appended to text content', () => {
     const history: ChatMessage[] = [
       {
         id: 'u1',
@@ -41,12 +43,14 @@ describe('request helpers', () => {
         status: 'done',
         createdAt: timestamp,
         updatedAt: timestamp,
-        attachments: [
+        resources: [
           {
-            id: 'tab-1',
-            type: 'tab',
+            id: 'browser-tab:1',
+            kind: 'browser.tab',
             title: 'Example',
-            extractedContent: 'page body',
+            uri: 'https://example.com',
+            metadata: { tabId: 1 },
+            capturedAt: timestamp,
           },
         ],
       },
@@ -57,15 +61,16 @@ describe('request helpers', () => {
 
     expect(part?.type).toBe('text')
     expect(part?.type === 'text' ? part.text : '').toContain('summarize')
-    expect(part?.type === 'text' ? part.text : '').toContain('<attached_pages>')
-    expect(result[0]?.attachments).toBe(history[0]?.attachments)
+    expect(part?.type === 'text' ? part.text : '').toContain('<agent_resources')
+    expect(part?.type === 'text' ? part.text : '').not.toContain('page body')
+    expect(result[0]?.resources).toBe(history[0]?.resources)
   })
 
   it('keeps only binary image and pdf attachments', () => {
     const result = getBinaryAttachments([
       { id: 'img', type: 'file', title: 'a.png', category: 'image', base64Data: 'aaa' },
       { id: 'pdf', type: 'file', title: 'a.pdf', category: 'pdf', base64Data: 'bbb' },
-      { id: 'text', type: 'file', title: 'a.txt', category: 'text', extractedContent: 'ccc' },
+      { id: 'text', type: 'file', title: 'a.txt', category: 'text', textContent: 'ccc' },
     ])
 
     expect(result.map(attachment => attachment.id)).toEqual(['img', 'pdf'])

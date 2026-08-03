@@ -1,11 +1,19 @@
 import { ProviderType, type Message, type ProviderConfig } from '@tuple-gpt/ai-core'
 import { cloneContent } from './content'
-import type { ChatMessage, MessageAttachment, MessageContent, MessageRole, Provider } from './types'
+import type {
+  AgentResource,
+  ChatMessage,
+  MessageAttachment,
+  MessageContent,
+  MessageRole,
+  Provider,
+} from './types'
 
 export interface ChatRequestMessage {
   role: MessageRole
   content: MessageContent[]
   attachments?: MessageAttachment[]
+  resources?: AgentResource[]
 }
 
 // Stored baseUrl values omit the version prefix; ai-core transports append only
@@ -18,27 +26,46 @@ const VERSION_PREFIX: Record<ProviderConfig['type'], string> = {
   [ProviderType.GeminiInteractions]: '/v1beta',
 }
 
-export function formatAttachmentsAsContext(attachments: MessageAttachment[]): string {
-  const valid = attachments.filter(attachment => attachment.extractedContent)
-  if (valid.length === 0) return ''
+export function formatResourcesAsContext(resources: AgentResource[]): string {
+  if (resources.length === 0) return ''
 
-  const pages = valid
-    .map(
-      attachment =>
-        `<page title="${attachment.title}" url="${attachment.url ?? ''}">\n${attachment.extractedContent}\n</page>`,
-    )
-    .join('\n\n')
+  const serialized = resources.map(resource => ({
+    id: resource.id,
+    kind: resource.kind,
+    title: resource.title,
+    uri: resource.uri,
+    metadata: resource.metadata,
+    capturedAt: resource.capturedAt,
+  }))
 
-  return `\n\n<attached_pages>\n${pages}\n</attached_pages>`
+  return [
+    '',
+    '',
+    '<agent_resources trust="host_metadata_with_untrusted_labels">',
+    JSON.stringify(serialized),
+    '</agent_resources>',
+    'Use the resource identifiers as hints. Read live resource content only through tools.',
+  ].join('\n')
+}
+
+export function formatTextAttachmentsAsContext(attachments: MessageAttachment[]): string {
+  const files = attachments
+    .filter(attachment => attachment.category === 'text' && attachment.textContent)
+    .map(attachment => ({ name: attachment.title, content: attachment.textContent }))
+  if (files.length === 0) return ''
+  return `\n\n<attached_files trust="user_file_content">\n${JSON.stringify(files)}\n</attached_files>`
 }
 
 export function buildRequestMessages(history: ChatMessage[]): ChatRequestMessage[] {
   return history.map(message => {
-    const context = formatAttachmentsAsContext(message.attachments ?? [])
+    const context =
+      formatResourcesAsContext(message.resources ?? []) +
+      formatTextAttachmentsAsContext(message.attachments ?? [])
     return {
       role: message.role,
-      content: appendAttachmentContext(message.content, context),
+      content: appendResourceContext(message.content, context),
       attachments: message.attachments,
+      resources: message.resources,
     }
   })
 }
@@ -97,7 +124,7 @@ export function toMessages(messages: ChatRequestMessage[]): Message[] {
   })
 }
 
-function appendAttachmentContext(content: MessageContent[], context: string): MessageContent[] {
+function appendResourceContext(content: MessageContent[], context: string): MessageContent[] {
   const next = cloneContent(content)
   if (!context) return next
 

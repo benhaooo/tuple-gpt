@@ -1,637 +1,525 @@
-import { describe, it, expect, vi } from 'vitest'
-import { runAgentLoop } from '../agent/agent-loop'
-import type { StreamEvent, Message, Tool } from '../types'
+import { describe, expect, it, vi } from 'vitest'
+import type { Message, StreamEvent, ToolBinding } from '../types'
 import { defineTool } from '../types'
-import { createMockTransport, collect } from './helpers'
+import { runAgentLoop } from '../agent/agent-loop'
+import type { Transport } from '../transport'
 
-// Count tool_call parts that have a result. Replaces the old idiom of
-// counting messages with role 'tool' since results now live on the part.
-function countResolvedToolCalls(messages: Message[]): number {
-  let n = 0
-  for (const msg of messages) {
-    for (const part of msg.content) {
-      if (part.type === 'tool_call' && part.result !== undefined) n++
-    }
+const provider = { type: 'openai' as const, apiKey: 'test', model: 'test' }
+
+function createMockTransport(rounds: StreamEvent[][]): Transport {
+  let round = 0
+  return {
+    async *stream() {
+      yield* rounds[round++] ?? []
+    },
   }
-  return n
 }
 
-describe('runAgentLoop', () => {
-  const provider = { type: 'openai' as const, apiKey: 'test', model: 'gpt-4' }
+async function collect(iterable: AsyncIterable<StreamEvent>): Promise<StreamEvent[]> {
+  const events: StreamEvent[] = []
+  for await (const event of iterable) events.push(event)
+  return events
+}
 
-  it('yields text deltas and stops on finish=stop', async () => {
-    const events: StreamEvent[] = [
-      { type: 'text_delta', text: 'Hello' },
-      { type: 'text_delta', text: ' World' },
-      { type: 'finish', finishReason: 'stop' },
-    ]
-    const transport = createMockTransport([events])
-    const messages: Message[] = [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }]
-
-    const yielded = await collect(runAgentLoop({ messages, transport, provider }))
-
-    expect(yielded).toEqual(events)
-    // Assistant message appended
-    expect(messages).toHaveLength(2)
-    expect(messages[1]).toEqual({
-      role: 'assistant',
-      content: [{ type: 'text', text: 'Hello World' }],
-    })
-  })
-
-  it('concatenates multiple text deltas into one assistant message', async () => {
-    const events: StreamEvent[] = [
-      { type: 'text_delta', text: 'a' },
-      { type: 'text_delta', text: 'b' },
-      { type: 'text_delta', text: 'c' },
-      { type: 'finish', finishReason: 'stop' },
-    ]
-    const transport = createMockTransport([events])
-    const messages: Message[] = [{ role: 'user', content: [{ type: 'text', text: 'test' }] }]
-
-    await collect(runAgentLoop({ messages, transport, provider }))
-
-    expect(messages[1]).toEqual({ role: 'assistant', content: [{ type: 'text', text: 'abc' }] })
-  })
-
-  it('merges reasoning updates with the same id', async () => {
-    const events: StreamEvent[] = [
+function calls(...values: Array<{ id: string; name: string; args?: string }>): StreamEvent[] {
+  return [
+    ...values.flatMap(value => [
+      { type: 'tool_call_start' as const, toolCall: { id: value.id, name: value.name } },
       {
-        type: 'reasoning_state',
-        reasoning: {
-          id: 'rs1',
-          provider: 'openai-responses',
-          status: 'in_progress',
-          summary: 'Check',
-        },
+        type: 'tool_call_delta' as const,
+        toolCallId: value.id,
+        arguments: value.args ?? '{}',
       },
-      {
-        type: 'reasoning_state',
-        reasoning: {
-          id: 'rs1',
-          provider: 'openai-responses',
-          status: 'completed',
-          summary: 'Check sources',
-          encryptedContent: 'encrypted',
-        },
-      },
-      { type: 'finish', finishReason: 'stop' },
-    ]
-    const transport = createMockTransport([events])
-    const messages: Message[] = [{ role: 'user', content: [{ type: 'text', text: 'test' }] }]
+      { type: 'tool_call_end' as const, toolCallId: value.id },
+    ]),
+    { type: 'finish' as const, finishReason: 'tool_calls' as const },
+  ]
+}
 
-    await collect(runAgentLoop({ messages, transport, provider }))
+function tool(
+  name: string,
+  effect: 'read' | 'write',
+  execute: ToolBinding['execute'],
+  inputSchema: Record<string, unknown> = { type: 'object', properties: {} },
+): ToolBinding {
+  return defineTool({
+    bindingId: `test:${name}@1`,
+    providerId: 'test',
+    version: 1,
+    effect,
+    parallelSafe: effect === 'read',
+    name,
+    description: name,
+    inputSchema,
+    execute,
+  })
+}
 
-    expect(messages[1]).toEqual({
+function pendingHistory(bindingId = 'test:write@1'): Message[] {
+  return [
+    { role: 'user', content: [{ type: 'text', text: 'go' }] },
+    {
       role: 'assistant',
       content: [
         {
-          type: 'reasoning',
-          reasoning: {
-            id: 'rs1',
-            provider: 'openai-responses',
-            status: 'completed',
-            summary: 'Check sources',
-            encryptedContent: 'encrypted',
-          },
+          type: 'tool_call',
+          toolCall: { id: 'tc1', name: 'write', bindingId, arguments: '{}' },
+          status: 'awaiting',
+          interaction: { interactionId: 'interaction-1', kind: 'permission' },
+          attempt: 1,
         },
       ],
-    })
-  })
+    },
+  ]
+}
 
-  it('handles tool call → execute → second round text reply', async () => {
-    const round1: StreamEvent[] = [
-      { type: 'tool_call_start', toolCall: { id: 'tc1', name: 'echo' } },
-      { type: 'tool_call_delta', toolCallId: 'tc1', arguments: '{"t' },
-      { type: 'tool_call_delta', toolCallId: 'tc1', arguments: 'ext":"hi"}' },
-      { type: 'tool_call_end', toolCallId: 'tc1' },
-      { type: 'finish', finishReason: 'tool_calls' },
-    ]
-    const round2: StreamEvent[] = [
-      { type: 'text_delta', text: 'Done' },
-      { type: 'finish', finishReason: 'stop' },
-    ]
-    const transport = createMockTransport([round1, round2])
-    const tools: Tool[] = [
-      defineTool({
-        name: 'echo',
-        description: 'echo',
-        parameters: { type: 'object', properties: {} },
-        execute: async args => ({ type: 'result', content: `echoed: ${args}` }),
-      }),
-    ]
-    const messages: Message[] = [{ role: 'user', content: [{ type: 'text', text: 'run echo' }] }]
+describe('runAgentLoop tool scheduling', () => {
+  it('executes reads concurrently and writes serially in model order', async () => {
+    const started: string[] = []
+    const release: Array<() => void> = []
+    const read = (name: string) =>
+      tool(name, 'read', async () => {
+        started.push(name)
+        await new Promise<void>(resolve => release.push(resolve))
+        return { type: 'completed', output: { parts: [{ type: 'text', text: name }] } }
+      })
+    const writes: string[] = []
+    const write = (name: string) =>
+      tool(name, 'write', async () => {
+        writes.push(name)
+        return { type: 'completed', output: { parts: [{ type: 'text', text: name }] } }
+      })
 
-    const yielded = await collect(
+    const messages: Message[] = [{ role: 'user', content: [{ type: 'text', text: 'go' }] }]
+    const promise = collect(
       runAgentLoop({
         messages,
-        transport,
         provider,
-        tools,
+        transport: createMockTransport([
+          calls(
+            { id: 'r1', name: 'read_a' },
+            { id: 'r2', name: 'read_b' },
+            { id: 'w1', name: 'write_a' },
+            { id: 'w2', name: 'write_b' },
+          ),
+          [{ type: 'finish', finishReason: 'stop' }],
+        ]),
+        tools: [read('read_a'), read('read_b'), write('write_a'), write('write_b')],
       }),
     )
 
-    // Should yield tool results between the tool-call round and final answer round
-    expect(yielded).toEqual([
-      ...round1,
-      { type: 'tool_result', toolCallId: 'tc1', result: 'echoed: {"text":"hi"}' },
-      ...round2,
-    ])
-    // messages: user, assistant(tool_call w/ result), assistant(text)
-    expect(messages).toHaveLength(3)
-    expect(messages[1].role).toBe('assistant')
-    const toolCallPart = messages[1].content.find(p => p.type === 'tool_call')
-    expect(toolCallPart).toMatchObject({
-      type: 'tool_call',
-      result: 'echoed: {"text":"hi"}',
-    })
-    expect(messages[2]).toEqual({ role: 'assistant', content: [{ type: 'text', text: 'Done' }] })
+    await vi.waitFor(() => expect(started).toEqual(['read_a', 'read_b']))
+    expect(writes).toEqual([])
+    release.splice(0).forEach(resolve => resolve())
+    await promise
+    expect(writes).toEqual(['write_a', 'write_b'])
   })
 
-  it('executes multiple tool calls in parallel', async () => {
-    const callOrder: string[] = []
-    const round1: StreamEvent[] = [
-      { type: 'tool_call_start', toolCall: { id: 'tc1', name: 'a' } },
-      { type: 'tool_call_delta', toolCallId: 'tc1', arguments: '{}' },
-      { type: 'tool_call_end', toolCallId: 'tc1' },
-      { type: 'tool_call_start', toolCall: { id: 'tc2', name: 'b' } },
-      { type: 'tool_call_delta', toolCallId: 'tc2', arguments: '{}' },
-      { type: 'tool_call_end', toolCallId: 'tc2' },
-      { type: 'finish', finishReason: 'tool_calls' },
-    ]
-    const round2: StreamEvent[] = [
-      { type: 'text_delta', text: 'ok' },
-      { type: 'finish', finishReason: 'stop' },
-    ]
-    const transport = createMockTransport([round1, round2])
-    const tools: Tool[] = [
-      defineTool({
-        name: 'a',
-        description: 'a',
-        parameters: { type: 'object', properties: {} },
-        execute: async () => {
-          callOrder.push('a')
-          return { type: 'result', content: 'result-a' }
-        },
+  it('stops executing every later call after an interaction', async () => {
+    const invoked: string[] = []
+    const bindings = [
+      tool('before', 'read', async () => {
+        invoked.push('before')
+        return { type: 'completed', output: { parts: [{ type: 'text', text: 'before' }] } }
       }),
-      defineTool({
-        name: 'b',
-        description: 'b',
-        parameters: { type: 'object', properties: {} },
-        execute: async () => {
-          callOrder.push('b')
-          return { type: 'result', content: 'result-b' }
-        },
+      tool('gate', 'write', async () => {
+        invoked.push('gate')
+        return {
+          type: 'interaction',
+          interaction: { kind: 'permission', payload: { risk: 'write' } },
+        }
+      }),
+      tool('later_read', 'read', async () => {
+        invoked.push('later_read')
+        return { type: 'completed', output: { parts: [{ type: 'text', text: 'later' }] } }
+      }),
+      tool('later_write', 'write', async () => {
+        invoked.push('later_write')
+        return { type: 'completed', output: { parts: [{ type: 'text', text: 'later' }] } }
       }),
     ]
     const messages: Message[] = [{ role: 'user', content: [{ type: 'text', text: 'go' }] }]
-
-    await collect(
+    const events = await collect(
       runAgentLoop({
         messages,
-        transport,
         provider,
-        tools,
+        transport: createMockTransport([
+          calls(
+            { id: 'r1', name: 'before' },
+            { id: 'w1', name: 'gate' },
+            { id: 'r2', name: 'later_read' },
+            { id: 'w2', name: 'later_write' },
+          ),
+        ]),
+        tools: bindings,
       }),
     )
 
-    // Both tools were called
-    expect(callOrder).toContain('a')
-    expect(callOrder).toContain('b')
-    // Two tool calls now carry results
-    expect(countResolvedToolCalls(messages)).toBe(2)
-  })
-
-  it('yields one tool_result event per executed tool call', async () => {
-    const round1: StreamEvent[] = [
-      { type: 'tool_call_start', toolCall: { id: 'tc1', name: 'a' } },
-      { type: 'tool_call_delta', toolCallId: 'tc1', arguments: '{}' },
-      { type: 'tool_call_end', toolCallId: 'tc1' },
-      { type: 'tool_call_start', toolCall: { id: 'tc2', name: 'b' } },
-      { type: 'tool_call_delta', toolCallId: 'tc2', arguments: '{}' },
-      { type: 'tool_call_end', toolCallId: 'tc2' },
-      { type: 'finish', finishReason: 'tool_calls' },
-    ]
-    const round2: StreamEvent[] = [
-      { type: 'text_delta', text: 'ok' },
-      { type: 'finish', finishReason: 'stop' },
-    ]
-    const transport = createMockTransport([round1, round2])
-    const tools: Tool[] = [
-      defineTool({
-        name: 'a',
-        description: 'a',
-        parameters: { type: 'object', properties: {} },
-        execute: async () => ({ type: 'result', content: 'result-a' }),
-      }),
-      defineTool({
-        name: 'b',
-        description: 'b',
-        parameters: { type: 'object', properties: {} },
-        execute: async () => ({ type: 'result', content: 'result-b' }),
-      }),
-    ]
-    const messages: Message[] = [{ role: 'user', content: [{ type: 'text', text: 'go' }] }]
-
-    const yielded = await collect(
-      runAgentLoop({
-        messages,
-        transport,
-        provider,
-        tools,
-      }),
-    )
-
-    expect(yielded.filter(event => event.type === 'tool_result')).toEqual([
-      { type: 'tool_result', toolCallId: 'tc1', result: 'result-a' },
-      { type: 'tool_result', toolCallId: 'tc2', result: 'result-b' },
+    expect(invoked).toEqual(['before', 'gate'])
+    expect(events.filter(event => event.type === 'tool_result')).toHaveLength(1)
+    expect(events.find(event => event.type === 'tool_interaction_required')).toMatchObject({
+      toolCallId: 'w1',
+      interactionId: expect.any(String),
+      interaction: { interactionId: expect.any(String), kind: 'permission' },
+    })
+    const toolParts = messages[1].content.filter(part => part.type === 'tool_call')
+    expect(toolParts.map(part => part.status)).toEqual([
+      'resolved',
+      'awaiting',
+      'pending',
+      'pending',
     ])
   })
 
-  it('respects maxTurns limit', async () => {
-    // Every turn returns tool_calls, so without maxTurns it would loop forever
-    const toolEvents: StreamEvent[] = [
-      { type: 'tool_call_start', toolCall: { id: 'tc1', name: 'loop' } },
-      { type: 'tool_call_delta', toolCallId: 'tc1', arguments: '{}' },
-      { type: 'tool_call_end', toolCallId: 'tc1' },
-      { type: 'finish', finishReason: 'tool_calls' },
-    ]
-    const transport = createMockTransport([toolEvents, toolEvents, toolEvents])
-    const tools: Tool[] = [
-      defineTool({
-        name: 'loop',
-        description: 'loop',
-        parameters: { type: 'object', properties: {} },
-        execute: async () => ({ type: 'result', content: 'again' }),
-      }),
-    ]
+  it('persists completed siblings when a read interaction occurs', async () => {
+    const write = vi.fn(async () => ({
+      type: 'completed' as const,
+      output: { parts: [{ type: 'text' as const, text: 'write' }] },
+    }))
     const messages: Message[] = [{ role: 'user', content: [{ type: 'text', text: 'go' }] }]
-
-    await collect(
+    const events = await collect(
       runAgentLoop({
         messages,
-        transport,
         provider,
-        tools,
-        maxTurns: 2,
-      }),
-    )
-
-    // 2 turns means 2 assistant messages and 2 tool result messages
-    const assistantMsgs = messages.filter(m => m.role === 'assistant')
-    expect(assistantMsgs.length).toBeLessThanOrEqual(2)
-  })
-
-  it('terminates immediately on error event', async () => {
-    const events: StreamEvent[] = [
-      { type: 'text_delta', text: 'partial' },
-      { type: 'error', error: new Error('network failure') },
-    ]
-    const transport = createMockTransport([events])
-    const messages: Message[] = [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }]
-
-    const yielded = await collect(runAgentLoop({ messages, transport, provider }))
-
-    expect(yielded).toHaveLength(2)
-    expect(yielded[1].type).toBe('error')
-  })
-
-  it('skips tool execution when no tools are provided', async () => {
-    const events: StreamEvent[] = [
-      { type: 'tool_call_start', toolCall: { id: 'tc1', name: 'foo' } },
-      { type: 'tool_call_delta', toolCallId: 'tc1', arguments: '{}' },
-      { type: 'tool_call_end', toolCallId: 'tc1' },
-      { type: 'finish', finishReason: 'tool_calls' },
-    ]
-    const transport = createMockTransport([events])
-    const messages: Message[] = [{ role: 'user', content: [{ type: 'text', text: 'go' }] }]
-
-    await collect(runAgentLoop({ messages, transport, provider }))
-
-    // Should stop after one turn — no resolved tool calls
-    expect(countResolvedToolCalls(messages)).toBe(0)
-  })
-
-  it('mutates the messages array in place', async () => {
-    const events: StreamEvent[] = [
-      { type: 'text_delta', text: 'reply' },
-      { type: 'finish', finishReason: 'stop' },
-    ]
-    const transport = createMockTransport([events])
-    const messages: Message[] = [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }]
-    const ref = messages
-
-    await collect(runAgentLoop({ messages, transport, provider }))
-
-    expect(ref).toBe(messages) // same reference
-    expect(ref).toHaveLength(2)
-  })
-
-  it('applies pipeline steps before transport', async () => {
-    const events: StreamEvent[] = [
-      { type: 'text_delta', text: 'ok' },
-      { type: 'finish', finishReason: 'stop' },
-    ]
-    const streamSpy = vi.fn(async function* () {
-      for (const e of events) yield e
-    })
-    const transport = { stream: streamSpy }
-    const messages: Message[] = [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }]
-
-    const pipeline = [
-      (input: any) => ({
-        ...input,
-        messages: [
-          { role: 'system' as const, content: [{ type: 'text', text: 'injected' }] },
-          ...input.messages,
+        transport: createMockTransport([
+          calls(
+            { id: 'r1', name: 'ok' },
+            { id: 'r2', name: 'ask' },
+            { id: 'w1', name: 'later_write' },
+          ),
+        ]),
+        tools: [
+          tool('ok', 'read', async () => ({
+            type: 'completed',
+            output: { parts: [{ type: 'text', text: '{"found":true}' }] },
+          })),
+          tool('ask', 'read', async () => ({
+            type: 'interaction',
+            interaction: { kind: 'ask_user', message: 'Which one?' },
+          })),
+          tool('later_write', 'write', write),
         ],
       }),
-    ]
+    )
 
-    await collect(runAgentLoop({ messages, transport, provider, pipeline }))
-
-    // The transport should have received the pipeline-modified messages
-    const callArg = (streamSpy.mock.calls as any[][])[0][0]
-    expect(callArg.messages[0]).toEqual({
-      role: 'system',
-      content: [{ type: 'text', text: 'injected' }],
+    expect(events.find(event => event.type === 'tool_result')).toMatchObject({
+      toolCallId: 'r1',
+      result: '{"found":true}',
+      output: { parts: [{ type: 'text' }] },
     })
+    const ok = messages[1].content.find(
+      part => part.type === 'tool_call' && part.toolCall.id === 'r1',
+    )
+    expect(ok).toMatchObject({ status: 'resolved', result: '{"found":true}' })
+    expect(write).not.toHaveBeenCalled()
   })
 
-  it('builds ContentPart[] for mixed text + tool call', async () => {
-    const events: StreamEvent[] = [
-      { type: 'text_delta', text: 'Let me ' },
-      { type: 'text_delta', text: 'think' },
-      { type: 'tool_call_start', toolCall: { id: 'tc1', name: 'search' } },
-      { type: 'tool_call_delta', toolCallId: 'tc1', arguments: '{"q":"test"}' },
-      { type: 'tool_call_end', toolCallId: 'tc1' },
-      { type: 'finish', finishReason: 'tool_calls' },
-    ]
-    const round2: StreamEvent[] = [
-      { type: 'text_delta', text: 'Found it' },
-      { type: 'finish', finishReason: 'stop' },
-    ]
-    const transport = createMockTransport([events, round2])
-    const tools: Tool[] = [
-      defineTool({
-        name: 'search',
-        description: 'search',
-        parameters: { type: 'object', properties: {} },
-        execute: async () => ({ type: 'result', content: 'result' }),
-      }),
-    ]
-    const messages: Message[] = [{ role: 'user', content: [{ type: 'text', text: 'find' }] }]
+  it('does not execute a later read group after a write interaction', async () => {
+    const laterRead = vi.fn(async () => ({
+      type: 'completed' as const,
+      output: { parts: [{ type: 'text' as const, text: 'later' }] },
+    }))
+    const messages: Message[] = [{ role: 'user', content: [{ type: 'text', text: 'go' }] }]
 
     await collect(
       runAgentLoop({
         messages,
-        transport,
         provider,
-        tools,
+        transport: createMockTransport([
+          calls({ id: 'gate', name: 'gate' }, { id: 'later', name: 'later_read' }),
+        ]),
+        tools: [
+          tool('gate', 'write', async () => ({
+            type: 'interaction',
+            interaction: { kind: 'permission' },
+          })),
+          tool('later_read', 'read', laterRead),
+        ],
       }),
     )
 
-    // First assistant message should be ContentPart[] (text + tool_call)
-    const assistantMsg = messages[1]
-    expect(Array.isArray(assistantMsg.content)).toBe(true)
-    const parts = assistantMsg.content as any[]
-    expect(parts[0]).toEqual({ type: 'text', text: 'Let me think' })
-    expect(parts[1].type).toBe('tool_call')
-    expect(parts[1].toolCall.name).toBe('search')
-    expect(parts[1].toolCall.arguments).toBe('{"q":"test"}')
+    expect(laterRead).not.toHaveBeenCalled()
   })
 
-  it('emits ToolInteractionRequired and exits when a tool suspends', async () => {
-    const round1: StreamEvent[] = [
-      { type: 'tool_call_start', toolCall: { id: 'tc1', name: 'ask' } },
-      { type: 'tool_call_delta', toolCallId: 'tc1', arguments: '{"q":"y/n"}' },
-      { type: 'tool_call_end', toolCallId: 'tc1' },
-      { type: 'finish', finishReason: 'tool_calls' },
-    ]
-    const round2: StreamEvent[] = [
-      { type: 'text_delta', text: 'should not get here' },
-      { type: 'finish', finishReason: 'stop' },
-    ]
-    const transport = createMockTransport([round1, round2])
-    const tools: Tool[] = [
-      defineTool({
-        name: 'ask',
-        description: 'ask',
-        parameters: { type: 'object', properties: {} },
-        execute: async () => ({ type: 'suspend', reason: 'ask_user', payload: { q: 'y/n' } }),
+  it('rejects malformed JSON and schema violations before execute', async () => {
+    const execute = vi.fn(async () => ({
+      type: 'completed' as const,
+      output: { parts: [{ type: 'text' as const, text: 'no' }] },
+    }))
+    const messages: Message[] = [{ role: 'user', content: [{ type: 'text', text: 'go' }] }]
+    const events = await collect(
+      runAgentLoop({
+        messages,
+        provider,
+        transport: createMockTransport([
+          calls(
+            { id: 'bad-json', name: 'lookup', args: '{bad' },
+            { id: 'bad-schema', name: 'lookup', args: '{"tabId":"x"}' },
+          ),
+          [{ type: 'finish', finishReason: 'stop' }],
+        ]),
+        tools: [
+          tool('lookup', 'read', execute, {
+            type: 'object',
+            properties: { tabId: { type: 'integer' } },
+            required: ['tabId'],
+            additionalProperties: false,
+          }),
+        ],
       }),
-    ]
-    const messages: Message[] = [{ role: 'user', content: [{ type: 'text', text: 'ask me' }] }]
+    )
 
-    const yielded = await collect(runAgentLoop({ messages, transport, provider, tools }))
-
-    const interaction = yielded.find(e => e.type === 'tool_interaction_required')
-    expect(interaction).toMatchObject({
-      type: 'tool_interaction_required',
-      toolCallId: 'tc1',
-      toolName: 'ask',
-      reason: 'ask_user',
-      payload: { q: 'y/n' },
-    })
-    // Loop must have exited — no tool_result, no second round text
-    expect(yielded.find(e => e.type === 'tool_result')).toBeUndefined()
-    expect(yielded.find(e => e.type === 'text_delta')).toBeUndefined()
-    // The tool_call part is still pending (no result on it)
-    expect(countResolvedToolCalls(messages)).toBe(0)
+    expect(execute).not.toHaveBeenCalled()
+    expect(events.filter(event => event.type === 'tool_result')).toEqual([
+      expect.objectContaining({ toolCallId: 'bad-json', isError: true }),
+      expect.objectContaining({ toolCallId: 'bad-schema', isError: true }),
+    ])
   })
 
-  it('treats unknown tools as error results', async () => {
-    const round1: StreamEvent[] = [
-      { type: 'tool_call_start', toolCall: { id: 'tc1', name: 'missing' } },
-      { type: 'tool_call_delta', toolCallId: 'tc1', arguments: '{}' },
-      { type: 'tool_call_end', toolCallId: 'tc1' },
-      { type: 'finish', finishReason: 'tool_calls' },
-    ]
-    const round2: StreamEvent[] = [
-      { type: 'text_delta', text: 'recovered' },
-      { type: 'finish', finishReason: 'stop' },
-    ]
-    const transport = createMockTransport([round1, round2])
+  it('resumes approve with the same binding and increments attempt', async () => {
+    const seen: unknown[] = []
+    const binding = tool('write', 'write', async (_input, context) => {
+      seen.push({ attempt: context.attempt, resolution: context.resolution?.type })
+      return { type: 'completed', output: { parts: [{ type: 'text', text: 'ok' }] } }
+    })
+    const messages = pendingHistory(binding.bindingId)
+    const events = await collect(
+      runAgentLoop({
+        messages,
+        provider,
+        transport: createMockTransport([[{ type: 'finish', finishReason: 'stop' }]]),
+        tools: [binding],
+        resolutions: [{ toolCallId: 'tc1', interactionId: 'interaction-1', type: 'approve' }],
+      }),
+    )
+
+    expect(seen).toEqual([{ attempt: 2, resolution: 'approve' }])
+    expect(events.find(event => event.type === 'tool_result')).toMatchObject({
+      toolCallId: 'tc1',
+      result: 'ok',
+    })
+  })
+
+  it('applies supplied output without invoking the executor', async () => {
+    const execute = vi.fn()
+    const binding = tool('write', 'write', execute)
+    const messages = pendingHistory(binding.bindingId)
+    const events = await collect(
+      runAgentLoop({
+        messages,
+        provider,
+        transport: createMockTransport([[{ type: 'finish', finishReason: 'stop' }]]),
+        tools: [binding],
+        resolutions: [
+          {
+            toolCallId: 'tc1',
+            interactionId: 'interaction-1',
+            type: 'output',
+            output: { parts: [{ type: 'text', text: JSON.stringify({ accepted: true }) }] },
+          },
+        ],
+      }),
+    )
+
+    expect(execute).not.toHaveBeenCalled()
+    expect(events.find(event => event.type === 'tool_result')).toMatchObject({
+      result: '{"accepted":true}',
+    })
+  })
+
+  it('creates a new interaction id when an approved call asks again', async () => {
+    const binding = tool('write', 'write', async () => ({
+      type: 'interaction',
+      interaction: { kind: 'permission', message: 'Confirm again' },
+    }))
+    const messages = pendingHistory(binding.bindingId)
+    const events = await collect(
+      runAgentLoop({
+        messages,
+        provider,
+        transport: createMockTransport([]),
+        tools: [binding],
+        resolutions: [{ toolCallId: 'tc1', interactionId: 'interaction-1', type: 'approve' }],
+      }),
+    )
+
+    expect(events.find(event => event.type === 'tool_interaction_required')).toMatchObject({
+      type: 'tool_interaction_required',
+      interactionId: expect.any(String),
+      interaction: { interactionId: expect.any(String), kind: 'permission' },
+    })
+    const event = events.find(event => event.type === 'tool_interaction_required')
+    if (!event) throw new Error('Expected interaction event')
+    expect(event.type === 'tool_interaction_required' && event.interactionId).not.toBe(
+      'interaction-1',
+    )
+  })
+
+  it('persists validated input and reuses it without reparsing on resume', async () => {
+    const seen: Array<{ input: unknown; attempt: number; resolution?: string }> = []
+    const binding = tool(
+      'confirm_value',
+      'write',
+      async (input, context) => {
+        seen.push({
+          input: structuredClone(input),
+          attempt: context.attempt,
+          resolution: context.resolution?.type,
+        })
+        return context.resolution?.type === 'approve'
+          ? {
+              type: 'completed',
+              output: { parts: [{ type: 'text', text: JSON.stringify(input) }] },
+            }
+          : {
+              type: 'interaction',
+              interaction: { kind: 'permission', interactionId: 'confirm-value-1' },
+            }
+      },
+      {
+        type: 'object',
+        properties: { value: { type: 'string' } },
+        required: ['value'],
+        additionalProperties: false,
+      },
+    )
     const messages: Message[] = [{ role: 'user', content: [{ type: 'text', text: 'go' }] }]
 
-    const yielded = await collect(runAgentLoop({ messages, transport, provider, tools: [] }))
+    const firstEvents = await collect(
+      runAgentLoop({
+        messages,
+        provider,
+        transport: createMockTransport([
+          calls({ id: 'confirm-call', name: 'confirm_value', args: '{"value":"original"}' }),
+        ]),
+        tools: [binding],
+      }),
+    )
 
-    const toolResult = yielded.find(e => e.type === 'tool_result')
-    expect(toolResult).toMatchObject({
-      type: 'tool_result',
-      toolCallId: 'tc1',
-      isError: true,
+    const part = messages[1].content.find(
+      candidate => candidate.type === 'tool_call' && candidate.toolCall.id === 'confirm-call',
+    )
+    expect(part).toMatchObject({
+      bindingVersion: 1,
+      parsedInput: { value: 'original' },
+      status: 'awaiting',
+      attempt: 1,
+      interaction: { interactionId: 'confirm-value-1' },
     })
-    expect(countResolvedToolCalls(messages)).toBe(1)
+    expect(
+      firstEvents
+        .filter(event => event.type === 'tool_call_state')
+        .map(event => event.state.status),
+    ).toEqual(['running', 'awaiting'])
+
+    if (!part || part.type !== 'tool_call') throw new Error('Expected tool call part')
+    // A restored provider argument string is not authoritative after the
+    // validated input has been persisted.
+    part.toolCall.arguments = '{malformed-after-refresh'
+
+    const resumedEvents = await collect(
+      runAgentLoop({
+        messages,
+        provider,
+        transport: createMockTransport([[{ type: 'finish', finishReason: 'stop' }]]),
+        tools: [binding],
+        resolutions: [
+          {
+            toolCallId: 'confirm-call',
+            interactionId: 'confirm-value-1',
+            type: 'approve',
+          },
+        ],
+      }),
+    )
+
+    expect(seen).toEqual([
+      { input: { value: 'original' }, attempt: 1, resolution: undefined },
+      { input: { value: 'original' }, attempt: 2, resolution: 'approve' },
+    ])
+    expect(part).toMatchObject({
+      bindingVersion: 1,
+      parsedInput: { value: 'original' },
+      status: 'resolved',
+      attempt: 2,
+      resolution: {
+        toolCallId: 'confirm-call',
+        interactionId: 'confirm-value-1',
+        type: 'approve',
+      },
+      output: { parts: [{ type: 'text', text: JSON.stringify({ value: 'original' }) }] },
+    })
+    expect(resumedEvents.some(event => event.type === 'tool_result')).toBe(true)
   })
 
-  describe('resume phase via Resolution[]', () => {
-    // Build a history with one suspended tool_call (no result on the part)
-    function suspendedHistory(toolCallId = 'tc1', toolName = 'deploy'): Message[] {
-      return [
-        { role: 'user', content: [{ type: 'text', text: 'deploy please' }] },
-        {
-          role: 'assistant',
-          content: [
-            {
-              type: 'tool_call',
-              toolCall: { id: toolCallId, name: toolName, arguments: '{"env":"prod"}' },
-            },
-          ],
-        },
-      ]
-    }
-
-    it('resolves with type=result by injecting tool_result without re-running execute', async () => {
-      const round2: StreamEvent[] = [
-        { type: 'text_delta', text: 'deployed' },
-        { type: 'finish', finishReason: 'stop' },
-      ]
-      const transport = createMockTransport([round2])
-      const executeSpy = vi.fn()
-      const tools: Tool[] = [
-        defineTool({
-          name: 'deploy',
-          description: 'deploy',
-          parameters: { type: 'object', properties: {} },
-          execute: executeSpy,
-        }),
-      ]
-      const messages = suspendedHistory()
-
-      const yielded = await collect(
-        runAgentLoop({
-          messages,
-          transport,
-          provider,
-          tools,
-          resolutions: [{ toolCallId: 'tc1', type: 'result', content: 'manual result' }],
-        }),
-      )
-
-      expect(executeSpy).not.toHaveBeenCalled()
-      expect(yielded[0]).toEqual({
-        type: 'tool_result',
-        toolCallId: 'tc1',
-        result: 'manual result',
-      })
-      // The tool_call part now carries the manual result
-      expect(countResolvedToolCalls(messages)).toBe(1)
+  it('executes calls deferred behind an interaction after approval', async () => {
+    const invoked: string[] = []
+    const gate = tool('gate', 'write', async (_input, context) => {
+      invoked.push(`gate:${context.resolution?.type ?? 'initial'}`)
+      return context.resolution?.type === 'approve'
+        ? { type: 'completed', output: { parts: [{ type: 'text', text: 'approved' }] } }
+        : {
+            type: 'interaction',
+            interaction: { kind: 'permission', interactionId: 'gate-interaction' },
+          }
     })
-
-    it('resolves with type=deny by writing an isError tool_result', async () => {
-      const round2: StreamEvent[] = [
-        { type: 'text_delta', text: 'understood' },
-        { type: 'finish', finishReason: 'stop' },
-      ]
-      const transport = createMockTransport([round2])
-      const tools: Tool[] = [
-        defineTool({
-          name: 'deploy',
-          description: 'deploy',
-          parameters: { type: 'object', properties: {} },
-          execute: async () => ({ type: 'result', content: 'should not run' }),
-        }),
-      ]
-      const messages = suspendedHistory()
-
-      const yielded = await collect(
-        runAgentLoop({
-          messages,
-          transport,
-          provider,
-          tools,
-          resolutions: [{ toolCallId: 'tc1', type: 'deny', message: 'not allowed' }],
-        }),
-      )
-
-      const toolResult = yielded.find(e => e.type === 'tool_result')
-      expect(toolResult).toEqual({
-        type: 'tool_result',
-        toolCallId: 'tc1',
-        result: 'not allowed',
-        isError: true,
-      })
+    const later = tool('later', 'write', async () => {
+      invoked.push('later')
+      return { type: 'completed', output: { parts: [{ type: 'text', text: 'later' }] } }
     })
+    const messages: Message[] = [{ role: 'user', content: [{ type: 'text', text: 'go' }] }]
 
-    it('resolves with type=approve by re-running execute() with ctx.approved=true', async () => {
-      const round2: StreamEvent[] = [
-        { type: 'text_delta', text: 'shipped' },
-        { type: 'finish', finishReason: 'stop' },
-      ]
-      const transport = createMockTransport([round2])
-      const seenApproved: boolean[] = []
-      const tools: Tool[] = [
-        defineTool({
-          name: 'deploy',
-          description: 'deploy',
-          parameters: { type: 'object', properties: {} },
-          execute: async (_args, ctx) => {
-            seenApproved.push(ctx.approved === true)
-            if (!ctx.approved) {
-              return { type: 'suspend', reason: 'permission' }
-            }
-            return { type: 'result', content: 'ok' }
+    await collect(
+      runAgentLoop({
+        messages,
+        provider,
+        transport: createMockTransport([
+          calls({ id: 'gate-call', name: 'gate' }, { id: 'later-call', name: 'later' }),
+        ]),
+        tools: [gate, later],
+      }),
+    )
+    expect(invoked).toEqual(['gate:initial'])
+
+    const resumed = await collect(
+      runAgentLoop({
+        messages,
+        provider,
+        transport: createMockTransport([[{ type: 'finish', finishReason: 'stop' }]]),
+        tools: [gate, later],
+        resolutions: [
+          {
+            toolCallId: 'gate-call',
+            interactionId: 'gate-interaction',
+            type: 'approve',
           },
-        }),
-      ]
-      const messages = suspendedHistory()
+        ],
+      }),
+    )
 
-      const yielded = await collect(
-        runAgentLoop({
-          messages,
-          transport,
-          provider,
-          tools,
-          resolutions: [{ toolCallId: 'tc1', type: 'approve' }],
-        }),
-      )
+    expect(invoked).toEqual(['gate:initial', 'gate:approve', 'later'])
+    expect(resumed.filter(event => event.type === 'tool_result')).toHaveLength(2)
+  })
 
-      expect(seenApproved).toEqual([true])
-      const toolResult = yielded.find(e => e.type === 'tool_result')
-      expect(toolResult).toEqual({ type: 'tool_result', toolCallId: 'tc1', result: 'ok' })
-      // The loop continued to round 2 and produced final text
-      expect(yielded.find(e => e.type === 'text_delta')).toMatchObject({ text: 'shipped' })
-    })
+  it('ignores a resolution for a stale interaction id', async () => {
+    const execute = vi.fn()
+    const binding = tool('write', 'write', execute)
+    const messages = pendingHistory(binding.bindingId)
+    const events = await collect(
+      runAgentLoop({
+        messages,
+        provider,
+        transport: createMockTransport([]),
+        tools: [binding],
+        resolutions: [{ toolCallId: 'tc1', interactionId: 'stale', type: 'approve' }],
+      }),
+    )
 
-    it('approve that suspends again yields ToolInteractionRequired and exits', async () => {
-      const transport = createMockTransport([])
-      const tools: Tool[] = [
-        defineTool({
-          name: 'deploy',
-          description: 'deploy',
-          parameters: { type: 'object', properties: {} },
-          execute: async () => ({
-            type: 'suspend',
-            reason: 'permission',
-            payload: { step: 2 },
-          }),
-        }),
-      ]
-      const messages = suspendedHistory()
-
-      const yielded = await collect(
-        runAgentLoop({
-          messages,
-          transport,
-          provider,
-          tools,
-          resolutions: [{ toolCallId: 'tc1', type: 'approve' }],
-        }),
-      )
-
-      expect(yielded).toEqual([
-        {
-          type: 'tool_interaction_required',
-          toolCallId: 'tc1',
-          toolName: 'deploy',
-          arguments: '{"env":"prod"}',
-          reason: 'permission',
-          payload: { step: 2 },
-        },
-      ])
-      // No result was filled — tool_call part is still pending
-      expect(countResolvedToolCalls(messages)).toBe(0)
+    expect(events).toEqual([])
+    expect(execute).not.toHaveBeenCalled()
+    expect(messages[1].content[0]).toMatchObject({
+      status: 'awaiting',
+      interaction: { interactionId: 'interaction-1' },
     })
   })
 })

@@ -6,9 +6,19 @@ import {
   deleteConversation,
   truncateConversationAfterTurn,
 } from '#conversation'
-import type { Conversation } from '#types'
+import type { AgentRunConfig, Conversation } from '#types'
 
 const timestamp = '2026-04-29T00:00:00.000Z'
+
+const runConfig: AgentRunConfig = {
+  providerId: 'provider-1',
+  model: 'model-1',
+  modelCapabilities: { inputModalities: ['text'] },
+  maxSteps: 10,
+  tools: [],
+  resources: [],
+  promptVersion: 'test-v1',
+}
 
 function conversation(overrides: Partial<Conversation> = {}): Conversation {
   return {
@@ -35,8 +45,7 @@ describe('conversation operations', () => {
     const base = conversation()
     const content = 'abcdefghijklmnopqrstuvwxyz1234567890'
     const { turn, userMessage } = createTurn({
-      providerId: 'provider-1',
-      model: 'model-1',
+      runConfig,
       content,
       createId: () => 'id-1',
       now: () => timestamp,
@@ -64,9 +73,11 @@ describe('conversation operations', () => {
   it('truncates turns after the target turn', () => {
     const turns = ['t1', 't2', 't3'].map(id => ({
       id,
-      status: 'done' as const,
+      status: 'completed' as const,
       providerId: 'provider-1',
       model: 'model-1',
+      runConfig,
+      interactionResolutions: [],
       messages: [],
       startedAt: timestamp,
       endedAt: timestamp,

@@ -5,12 +5,6 @@ export type RpcResponse<T = undefined> =
   | { success: true; data: T }
   | { success: false; error: string }
 
-export interface PageContentPayload {
-  title: string
-  content: string
-  excerpt: string
-}
-
 export interface BilibiliAudioTranscriptionRequest {
   whisperApiKey: string
   whisperApiEndpoint?: string
@@ -28,10 +22,6 @@ export interface BilibiliAudioTranscriptionPayload {
 // ── Schema：新增 RPC 只需在此处添加一条 ──
 
 export interface RpcSchema {
-  extractPageContent: {
-    req: undefined
-    res: PageContentPayload
-  }
   transcribeBilibiliAudio: {
     req: BilibiliAudioTranscriptionRequest
     res: BilibiliAudioTranscriptionPayload
@@ -51,11 +41,9 @@ export interface RpcSchema {
 export type RpcKey = keyof RpcSchema
 export type RequestOf<K extends RpcKey> = RpcSchema[K]['req']
 export type ResponseOf<K extends RpcKey> = RpcSchema[K]['res']
-export type RequestArgs<K extends RpcKey> =
-  [RequestOf<K>] extends [undefined] ? [] : [RequestOf<K>]
+export type RequestArgs<K extends RpcKey> = [RequestOf<K>] extends [undefined] ? [] : [RequestOf<K>]
 
-type RpcMessage<K extends RpcKey> =
-  { method: K; data?: RequestOf<K> }
+type RpcMessage<K extends RpcKey> = { method: K; data?: RequestOf<K> }
 
 type RpcHandlerContext = {
   sender: chrome.runtime.MessageSender
@@ -70,10 +58,7 @@ export type RpcHandlers = {
 
 // ── 内部工具 ──
 
-function buildMessage<K extends RpcKey>(
-  key: K,
-  ...args: RequestArgs<K>
-) {
+function buildMessage<K extends RpcKey>(key: K, ...args: RequestArgs<K>) {
   return {
     method: key,
     data: args[0],
@@ -107,10 +92,10 @@ export function registerRpcHandlers(handlers: RpcHandlers): void {
 
     Promise.resolve()
       .then(() => handler(data, { sender }))
-      .then((result) => {
+      .then(result => {
         sendResponse(toRpcSuccess(result))
       })
-      .catch((error) => {
+      .catch(error => {
         sendResponse(toRpcFailure(error))
       })
 
@@ -131,18 +116,17 @@ type TabClient = {
 export const backgroundClient = new Proxy({} as BackgroundClient, {
   get(_, key) {
     return (...args: unknown[]) =>
-      chrome.runtime.sendMessage(
-        buildMessage(key as RpcKey, ...(args as [any])),
-      ).catch(toRpcFailure)
+      chrome.runtime
+        .sendMessage(buildMessage(key as RpcKey, ...(args as [any])))
+        .catch(toRpcFailure)
   },
 })
 
 export const tabClient = new Proxy({} as TabClient, {
   get(_, key) {
     return (tabId: number, ...args: unknown[]) =>
-      chrome.tabs.sendMessage(
-        tabId,
-        buildMessage(key as RpcKey, ...(args as [any])),
-      ).catch(toRpcFailure)
+      chrome.tabs
+        .sendMessage(tabId, buildMessage(key as RpcKey, ...(args as [any])))
+        .catch(toRpcFailure)
   },
 })

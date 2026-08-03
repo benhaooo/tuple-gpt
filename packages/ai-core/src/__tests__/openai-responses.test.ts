@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createOpenAIResponsesTransport } from '../transport/providers/openai-responses'
 import { FinishReason, StreamEventType } from '../types'
-import type { Message, ToolDefinition } from '../types'
+import type { Message, ToolSpec } from '../types'
 import { collect, createReadableStream } from './helpers'
 
 function createSSEStream(events: Record<string, unknown>[]): ReadableStream<Uint8Array> {
@@ -483,11 +483,11 @@ describe('createOpenAIResponsesTransport', () => {
       },
     ])
     const transport = createOpenAIResponsesTransport()
-    const tools: ToolDefinition[] = [
+    const tools: ToolSpec[] = [
       {
         name: 'get_weather',
         description: 'Get weather',
-        parameters: { type: 'object', properties: {} },
+        inputSchema: { type: 'object', properties: {} },
       },
     ]
     const messages: Message[] = [

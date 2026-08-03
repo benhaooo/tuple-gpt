@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createGeminiTransport } from '../transport/providers/gemini'
-import type { ToolDefinition } from '../types'
+import type { ToolSpec } from '../types'
 import { collect, createReadableStream } from './helpers'
 
 function createSSEStream(chunks: Record<string, unknown>[]): ReadableStream<Uint8Array> {
@@ -52,11 +52,11 @@ describe('createGeminiTransport web search', () => {
       },
     ])
     const transport = createGeminiTransport()
-    const tools: ToolDefinition[] = [
+    const tools: ToolSpec[] = [
       {
         name: 'lookup',
         description: 'Lookup data',
-        parameters: { type: 'object', properties: {} },
+        inputSchema: { type: 'object', properties: {} },
       },
     ]
 

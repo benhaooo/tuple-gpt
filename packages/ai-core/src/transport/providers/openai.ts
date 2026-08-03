@@ -1,4 +1,4 @@
-import type { PipelineOutput, StreamEvent, Message, ToolDefinition } from '../../types'
+import type { PipelineOutput, StreamEvent, Message, ToolSpec } from '../../types'
 import { StreamEventType, FinishReason } from '../../types'
 import type { Transport } from '../transport'
 import { parseSSE } from '../sse-parser'
@@ -22,7 +22,17 @@ function formatMessages(messages: Message[]): unknown[] {
           parts.push({ type: 'text', text: part.text })
           break
         case 'image':
-          parts.push({ type: 'image_url', image_url: { url: part.image } })
+          parts.push({
+            type: 'image_url',
+            image_url: {
+              url:
+                part.image.startsWith('http://') ||
+                part.image.startsWith('https://') ||
+                part.image.startsWith('data:')
+                  ? part.image
+                  : `data:${part.mimeType ?? 'image/png'};base64,${part.image}`,
+            },
+          })
           break
         case 'tool_call':
           toolCalls.push({
@@ -65,13 +75,13 @@ function formatMessages(messages: Message[]): unknown[] {
   return out
 }
 
-function formatTools(tools: ToolDefinition[]): unknown[] {
+function formatTools(tools: ToolSpec[]): unknown[] {
   return tools.map(tool => ({
     type: 'function',
     function: {
       name: tool.name,
       description: tool.description,
-      parameters: tool.parameters,
+      parameters: tool.inputSchema,
     },
   }))
 }

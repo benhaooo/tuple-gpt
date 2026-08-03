@@ -9,14 +9,21 @@ import {
   type IdTimeOptions,
 } from './conversation'
 import { createTextContent, getMessageText } from './content'
-import type { ChatMessage, ChatTurn, Conversation, MessageAttachment } from './types'
+import type {
+  AgentResource,
+  AgentRunConfig,
+  ChatMessage,
+  ChatTurn,
+  Conversation,
+  MessageAttachment,
+} from './types'
 
 export interface PrepareSendMessageInput extends IdTimeOptions {
   activeConversation?: Conversation
-  providerId: string
-  model: string
+  runConfig: AgentRunConfig
   content: string
   attachments?: MessageAttachment[]
+  resources?: AgentResource[]
 }
 
 export interface PrepareSendMessageResult {
@@ -38,7 +45,11 @@ export function normalizeContent(content: string): string {
 }
 
 export function canPersistEditedMessage(message: ChatMessage, content: string): boolean {
-  return normalizeContent(content).length > 0 || (message.attachments?.length ?? 0) > 0
+  return (
+    normalizeContent(content).length > 0 ||
+    (message.attachments?.length ?? 0) > 0 ||
+    (message.resources?.length ?? 0) > 0
+  )
 }
 
 export function prepareSendMessage(input: PrepareSendMessageInput): PrepareSendMessageResult {
@@ -52,10 +63,10 @@ export function prepareSendMessage(input: PrepareSendMessageInput): PrepareSendM
 
   const historySnapshot = flattenConversationMessages(conversation)
   const { turn, userMessage } = createTurn({
-    providerId: input.providerId,
-    model: input.model,
+    runConfig: input.runConfig,
     content: input.content,
     attachments: input.attachments,
+    resources: input.resources,
     createId: input.createId,
     now: input.now,
   })

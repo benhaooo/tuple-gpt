@@ -6,7 +6,7 @@ import type {
   PipelineOutput,
   ReasoningContentPart,
   StreamEvent,
-  ToolDefinition,
+  ToolSpec,
   Usage,
 } from '../../types'
 import { FinishReason, Role, StreamEventType } from '../../types'
@@ -98,12 +98,12 @@ function formatImagePart(image: string, mimeType?: string): InteractionInputItem
   return { type: 'inline_data', data, mime_type: mimeType ?? 'image/png' }
 }
 
-function formatTools(tools: ToolDefinition[] = [], webSearch?: boolean): unknown[] {
+function formatTools(tools: ToolSpec[] = [], webSearch?: boolean): unknown[] {
   const formatted: unknown[] = tools.map(tool => ({
     type: 'function',
     name: tool.name,
     description: tool.description,
-    parameters: tool.parameters,
+    parameters: tool.inputSchema,
   }))
 
   if (webSearch) formatted.push({ type: 'google_search' })

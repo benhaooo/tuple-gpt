@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createAnthropicTransport } from '../transport/providers/anthropic'
-import type { ToolDefinition } from '../types'
+import type { ToolSpec } from '../types'
 import { collect, createReadableStream } from './helpers'
 
 function createSSEStream(events: Record<string, unknown>[]): ReadableStream<Uint8Array> {
@@ -46,11 +46,11 @@ describe('createAnthropicTransport web search', () => {
       },
     ])
     const transport = createAnthropicTransport()
-    const tools: ToolDefinition[] = [
+    const tools: ToolSpec[] = [
       {
         name: 'lookup',
         description: 'Lookup data',
-        parameters: { type: 'object', properties: {} },
+        inputSchema: { type: 'object', properties: {} },
       },
     ]
 

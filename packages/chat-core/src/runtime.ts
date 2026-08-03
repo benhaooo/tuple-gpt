@@ -1,7 +1,18 @@
-import { chat, FinishReason, StreamEventType, type Tool, type Resolution } from '@tuple-gpt/ai-core'
-import type { ToolCallStatus } from '@tuple-gpt/ai-core'
+import {
+  chat,
+  FinishReason,
+  normalizeToolRegistry,
+  StreamEventType,
+  type ToolCallStatus,
+  type ToolCallContentPart,
+  type ToolCollection,
+  type ToolError,
+  type ToolInteraction,
+  type ToolOutput,
+  type ToolResolution,
+} from '@tuple-gpt/ai-core'
 import { buildRequestMessages, toMessages, toProviderConfig } from './request'
-import type { ChatMessage, MessageContent, Provider } from './types'
+import type { ChatMessage, MessageContent, ModelCapabilities, Provider } from './types'
 import { createMessage, type IdTimeOptions } from './conversation'
 import {
   appendNativeToolToContent,
@@ -41,6 +52,13 @@ export type ChatRuntimeEvent =
       error: string
     }
   | {
+      type: 'tool_call_state'
+      conversationId: string
+      turnId: string
+      toolCallId: string
+      state: ToolCallContentPart
+    }
+  | {
       type: 'tool_call_status'
       conversationId: string
       turnId: string
@@ -53,7 +71,16 @@ export type ChatRuntimeEvent =
       turnId: string
       toolCallId: string
       result: string
+      output?: ToolOutput
+      error?: ToolError
       isError?: boolean
+    }
+  | {
+      type: 'tool_call_interaction'
+      conversationId: string
+      turnId: string
+      toolCallId: string
+      interaction: ToolInteraction
     }
   | {
       type: 'turn_paused'
@@ -83,13 +110,15 @@ export interface StreamAssistantReplyInput extends IdTimeOptions {
   history: ChatMessage[]
   provider: Provider
   model: string
-  tools?: Tool[]
+  tools?: ToolCollection
   /**
    * Resolutions for tool calls left suspended at the end of `history`.
    * Forwarded to ai-core's resume phase. Omit on a fresh turn.
    */
-  resolutions?: Resolution[]
+  resolutions?: ToolResolution[]
   maxTurns?: number
+  systemPrompt?: string
+  modelCapabilities?: ModelCapabilities
   signal?: AbortSignal
 }
 
@@ -102,6 +131,8 @@ export async function* streamAssistantReply(
 ): AsyncIterable<ChatRuntimeEvent> {
   let assistantMessage: ChatMessage | null = null
   let assistantContent: MessageContent[] = []
+  let waitingForInteraction = false
+  const toolRegistry = normalizeToolRegistry(input.tools)
 
   function startAssistantMessage(): ChatRuntimeEvent {
     assistantContent = []
@@ -174,6 +205,8 @@ export async function* streamAssistantReply(
       tools: input.tools,
       resolutions: input.resolutions,
       maxTurns: input.maxTurns,
+      modelCapabilities: input.modelCapabilities,
+      systemPrompt: input.systemPrompt,
       options: {
         maxTokens: 4096,
         signal: input.signal,
@@ -183,6 +216,7 @@ export async function* streamAssistantReply(
     for await (const event of events) {
       if (
         !assistantMessage &&
+        event.type !== StreamEventType.ToolCallState &&
         event.type !== StreamEventType.ToolResult &&
         event.type !== StreamEventType.ToolInteractionRequired
       ) {
@@ -193,6 +227,7 @@ export async function* streamAssistantReply(
         assistantContent = appendTextToContent(assistantContent, event.text)
         yield createAssistantDelta()
       } else if (event.type === StreamEventType.ToolCallStart) {
+        const binding = toolRegistry.getByName(event.toolCall.name)
         assistantContent = [
           ...assistantContent,
           {
@@ -201,8 +236,11 @@ export async function* streamAssistantReply(
               id: event.toolCall.id,
               name: event.toolCall.name,
               arguments: '',
+              ...(binding ? { bindingId: binding.bindingId } : {}),
             },
             status: 'pending',
+            ...(binding ? { bindingVersion: binding.version } : {}),
+            attempt: 0,
           },
         ]
         yield createAssistantDelta()
@@ -244,6 +282,14 @@ export async function* streamAssistantReply(
       } else if (event.type === StreamEventType.ReasoningState) {
         assistantContent = appendReasoningToContent(assistantContent, event.reasoning)
         yield createAssistantDelta()
+      } else if (event.type === StreamEventType.ToolCallState) {
+        yield {
+          type: 'tool_call_state',
+          conversationId: input.conversationId,
+          turnId: input.turnId,
+          toolCallId: event.toolCallId,
+          state: structuredClone(event.state),
+        }
       } else if (event.type === StreamEventType.ToolResult) {
         // ai-core wrote the result onto the tool_call part itself; emit two
         // runtime events so the conversation store updates that same part:
@@ -253,7 +299,7 @@ export async function* streamAssistantReply(
           conversationId: input.conversationId,
           turnId: input.turnId,
           toolCallId: event.toolCallId,
-          status: 'resolved',
+          status: event.isError ? 'failed' : 'resolved',
         }
 
         yield {
@@ -262,6 +308,8 @@ export async function* streamAssistantReply(
           turnId: input.turnId,
           toolCallId: event.toolCallId,
           result: event.result,
+          ...(event.output ? { output: event.output } : {}),
+          ...(event.error ? { error: event.error } : {}),
           ...(event.isError ? { isError: true } : {}),
         }
       } else if (event.type === StreamEventType.ToolInteractionRequired) {
@@ -277,11 +325,14 @@ export async function* streamAssistantReply(
         }
 
         yield {
-          type: 'turn_paused',
+          type: 'tool_call_interaction',
           conversationId: input.conversationId,
           turnId: input.turnId,
+          toolCallId: event.toolCallId,
+          interaction: event.interaction,
         }
-        return
+
+        waitingForInteraction = true
       } else if (event.type === StreamEventType.Finish) {
         const done = createAssistantDone()
         if (done) yield done
@@ -293,11 +344,17 @@ export async function* streamAssistantReply(
       }
     }
 
-    yield {
-      type: 'turn_done',
-      conversationId: input.conversationId,
-      turnId: input.turnId,
-    }
+    yield waitingForInteraction
+      ? {
+          type: 'turn_paused',
+          conversationId: input.conversationId,
+          turnId: input.turnId,
+        }
+      : {
+          type: 'turn_done',
+          conversationId: input.conversationId,
+          turnId: input.turnId,
+        }
   } catch (error) {
     if (isAbortError(error)) {
       const done = createAssistantDone()

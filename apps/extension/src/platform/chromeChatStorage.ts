@@ -6,7 +6,8 @@ export interface ChromeChatStorageOptions {
 }
 
 export function createChromeChatStorage(options: ChromeChatStorageOptions = {}): ChatStorage {
-  const key = options.key ?? 'conversations'
+  // v2 intentionally ignores the legacy attachment-injected conversation data.
+  const key = options.key ?? 'conversations:v2'
   const storageNamespace = options.sync ? 'sync' : 'local'
 
   function getStorage() {
