@@ -17,15 +17,22 @@
     "type-check": "vue-tsc --noEmit"
   },
   "dependencies": {
+    "@heroicons/vue": "^2.2.0",
     "@tuple-gpt/ai-core": "workspace:*",
     "@tuple-gpt/chat-core": "workspace:*",
     "@tuple-gpt/ai-ui": "workspace:*",
     "@tuple-gpt/ui-vue": "workspace:*",
     "@vueuse/core": "^14.2.1",
+    "lucide-vue-next": "^0.575.0",
     "uuid": "^11.1.0"
   },
   "peerDependencies": {
     "pinia": "^3.0.0",
     "vue": "^3.5.0"
+  },
+  "devDependencies": {
+    "@tuple-gpt/config": "workspace:*",
+    "typescript": "~5.7.2",
+    "vue-tsc": "^2.2.4"
   }
 }

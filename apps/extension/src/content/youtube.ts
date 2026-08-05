@@ -1,7 +1,7 @@
-import { injectCustomElement } from '@/content/TwindShadowWrapper'
-import { VideoType } from '@/utils/subtitlesApi'
+import { injectCustomElement } from '@/content/twind-shadow-wrapper'
+import { VideoType } from '@/utils/subtitles-api'
 import SiderComponent from './views/SiderComponent.ce.vue'
-import { onDOMReady } from '@/utils/domUtils'
+import { onDOMReady } from '@/utils/dom-utils'
 console.log('[Tuple-GPT] YouTube content script loaded!')
 
 /**

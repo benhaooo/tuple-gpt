@@ -12,9 +12,9 @@
 export function waitFor<T extends Element>(
   selector: string,
   timeout: number = 10000,
-  parent: Element | Document = document
+  parent: Element | Document = document,
 ): Promise<T | null> {
-  return new Promise((resolve) => {
+  return new Promise(resolve => {
     // 首先检查元素是否已经存在
     const existingElement = parent.querySelector(selector)
     if (existingElement) {
@@ -43,7 +43,7 @@ export function waitFor<T extends Element>(
     // 开始观察
     observer.observe(parent, {
       childList: true,
-      subtree: true
+      subtree: true,
     })
   })
 }
@@ -58,9 +58,9 @@ export function waitFor<T extends Element>(
 export function waitForAny<T extends Element>(
   selectors: string[],
   timeout: number = 10000,
-  parent: Element | Document = document
-): Promise<{element: T | null, selector: string | null}> {
-  return new Promise((resolve) => {
+  parent: Element | Document = document,
+): Promise<{ element: T | null; selector: string | null }> {
+  return new Promise(resolve => {
     // 首先检查是否有元素已经存在
     for (const selector of selectors) {
       const existingElement = parent.querySelector(selector)
@@ -94,7 +94,7 @@ export function waitForAny<T extends Element>(
     // 开始观察
     observer.observe(parent, {
       childList: true,
-      subtree: true
+      subtree: true,
     })
   })
 }

@@ -1,4 +1,4 @@
-import { VideoType } from '../utils/subtitlesApi'
+import { VideoType } from '../utils/subtitles-api'
 import { BaseSubtitleManager } from './BaseSubtitleManager'
 import { YouTubeSubtitleManager } from './YouTubeSubtitleManager'
 import { BilibiliSubtitleManager } from './BilibiliSubtitleManager'
@@ -22,7 +22,6 @@ export class SubtitleManagerFactory {
         return new BilibiliSubtitleManager()
     }
   }
-
 }
 
 /**

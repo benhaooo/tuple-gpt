@@ -1,5 +1,5 @@
-import type { TranscriptionResult } from './audioUtils'
-import type { SubtitleItem } from './subtitlesApi'
+import type { TranscriptionResult } from './audio-utils'
+import type { SubtitleItem } from './subtitles-api'
 
 export type RpcResponse<T = undefined> =
   | { success: true; data: T }

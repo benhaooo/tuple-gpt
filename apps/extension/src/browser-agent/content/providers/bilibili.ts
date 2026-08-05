@@ -7,7 +7,7 @@ import {
   getBilibiliAvailableLanguages,
   getBilibiliSubtitlesByUrl,
   getBilibiliVideoInfo,
-} from '@/utils/subtitlesApi'
+} from '@/utils/subtitles-api'
 import { BrowserAgentError } from '../../errors'
 import { withAbort } from '../abort'
 import type { PageRuntimeContext } from '../capability-registry'

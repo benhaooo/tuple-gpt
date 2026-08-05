@@ -1,4 +1,4 @@
-import { SubtitleLanguageInfo, SubtitleItem } from '../utils/subtitlesApi'
+import { SubtitleLanguageInfo, SubtitleItem } from '../utils/subtitles-api'
 
 /**
  * 初始化结果接口

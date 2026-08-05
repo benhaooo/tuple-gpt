@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, useShadowRoot } from 'vue'
-import { VideoType, type SubtitleLanguageInfo } from '@/utils/subtitlesApi'
+import { VideoType, type SubtitleLanguageInfo } from '@/utils/subtitles-api'
 import { useVideoStore } from '@/hooks/useVideoStore'
 import { backgroundClient } from '@/utils/messages'
 import SubtitleViewer from './cpnt/subtitle/SubtitleViewer.vue'

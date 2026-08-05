@@ -1,9 +1,9 @@
 import SiderComponent from '@/content/views/SiderComponent.ce.vue'
-import { injectCustomElement } from '@/content/TwindShadowWrapper'
-import { onDOMReady } from '@/utils/domUtils'
+import { injectCustomElement } from '@/content/twind-shadow-wrapper'
+import { onDOMReady } from '@/utils/dom-utils'
 import { registerRpcHandlers, type BilibiliAudioTranscriptionRequest } from '@/utils/messages'
-import { VideoType } from '@/utils/subtitlesApi'
-import { transcribeBilibiliAudio, transcriptionToSubtitles } from '@/utils/audioUtils'
+import { VideoType } from '@/utils/subtitles-api'
+import { transcribeBilibiliAudio, transcriptionToSubtitles } from '@/utils/audio-utils'
 
 async function injectComponent() {
   const elementId = 'tuple-gpt-bilibili'

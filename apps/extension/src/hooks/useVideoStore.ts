@@ -1,5 +1,5 @@
 import { ref, computed, onMounted } from 'vue'
-import { VideoType, SubtitleLanguageInfo, getVideoId } from '@/utils/subtitlesApi'
+import { VideoType, SubtitleLanguageInfo, getVideoId } from '@/utils/subtitles-api'
 import { createSubtitleManager } from '@/managers/SubtitleManagerFactory'
 import { useVideoTimeTracker } from '@/hooks/useVideoTimeTracker'
 

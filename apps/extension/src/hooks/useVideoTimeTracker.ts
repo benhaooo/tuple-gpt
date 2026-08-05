@@ -4,8 +4,8 @@
  */
 
 import { onMounted, onUnmounted } from 'vue'
-import { VideoType } from '@/utils/subtitlesApi'
-import { waitForAny } from '@/utils/domUtils'
+import { VideoType } from '@/utils/subtitles-api'
+import { waitForAny } from '@/utils/dom-utils'
 
 interface UseVideoTimeTrackerOptions {
   platformType: VideoType
@@ -18,13 +18,9 @@ const PLATFORM_SELECTORS: Record<VideoType, string[]> = {
     '#bilibili-player video',
     '.bilibili-player-video video',
     '.bpx-player-video-wrap video',
-    'video'
-  ],
-  [VideoType.YOUTUBE]: [
     'video',
-    '.html5-main-video',
-    '#movie_player video'
-  ]
+  ],
+  [VideoType.YOUTUBE]: ['video', '.html5-main-video', '#movie_player video'],
 }
 
 /**
@@ -33,7 +29,6 @@ const PLATFORM_SELECTORS: Record<VideoType, string[]> = {
  * @returns 返回控制函数
  */
 export function useVideoTimeTracker(options: UseVideoTimeTrackerOptions) {
-
   let videoElement: HTMLVideoElement | null = null
   let timeUpdateHandler: (() => void) | null = null
 
@@ -43,7 +38,7 @@ export function useVideoTimeTracker(options: UseVideoTimeTrackerOptions) {
   function setupVideoListeners(element: HTMLVideoElement) {
     // 监听视频时间更新
     timeUpdateHandler = () => {
-        options.onUpdate?.(element.currentTime)
+      options.onUpdate?.(element.currentTime)
     }
 
     element.addEventListener('timeupdate', timeUpdateHandler)
@@ -90,7 +85,6 @@ export function useVideoTimeTracker(options: UseVideoTimeTrackerOptions) {
     timeUpdateHandler = null
   }
 
-  
   // onMounted 时自动初始化
   onMounted(() => {
     if (options.platformType) {

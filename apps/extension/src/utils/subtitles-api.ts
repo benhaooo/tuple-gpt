@@ -3,11 +3,13 @@
  * @param videoInfo 视频信息
  * @returns 可用语言列表
  */
-export async function getBilibiliAvailableLanguages(videoInfo: VideoInfo): Promise<SubtitleLanguageInfo[]> {
+export async function getBilibiliAvailableLanguages(
+  videoInfo: VideoInfo,
+): Promise<SubtitleLanguageInfo[]> {
   // 使用aid和cid获取字幕列表
   const subtitleListResponse = await fetch(
     `https://api.bilibili.com/x/player/wbi/v2?aid=${videoInfo.aid}&cid=${videoInfo.cid}`,
-    { credentials: 'include' }
+    { credentials: 'include' },
   )
   const subtitleListData = await subtitleListResponse.json()
 
@@ -17,7 +19,7 @@ export async function getBilibiliAvailableLanguages(videoInfo: VideoInfo): Promi
   const availableLanguages: SubtitleLanguageInfo[] = subtitlesInfo.map((item: any) => ({
     lan: item.lan,
     lan_doc: item.lan_doc,
-    subtitle_url: item.subtitle_url
+    subtitle_url: item.subtitle_url,
   }))
 
   return availableLanguages
@@ -28,9 +30,7 @@ export async function getBilibiliAvailableLanguages(videoInfo: VideoInfo): Promi
  * @param subtitleUrl 字幕URL
  * @returns 字幕信息
  */
-export async function getBilibiliSubtitlesByUrl(
-  subtitleUrl: string,
-): Promise<SubtitleItem[]> {
+export async function getBilibiliSubtitlesByUrl(subtitleUrl: string): Promise<SubtitleItem[]> {
   try {
     // 处理URL格式
     let url = subtitleUrl
@@ -54,7 +54,7 @@ export async function getBilibiliSubtitlesByUrl(
       time: formatTime(item.from),
       startTime: item.from * 1000,
       endTime: item.to * 1000,
-      text: item.content
+      text: item.content,
     }))
 
     return subtitles
@@ -71,45 +71,45 @@ export async function getBilibiliSubtitlesByUrl(
 
 // 字幕项接口定义
 export interface SubtitleItem {
-  time: string; // 时间点 (格式: mm:ss)
-  startTime: number; // 开始时间 (毫秒)
-  endTime: number; // 结束时间 (毫秒)
-  text: string; // 字幕文本
-  translatedText?: string; // 翻译后的字幕文本 (可选，用于双语字幕)
+  time: string // 时间点 (格式: mm:ss)
+  startTime: number // 开始时间 (毫秒)
+  endTime: number // 结束时间 (毫秒)
+  text: string // 字幕文本
+  translatedText?: string // 翻译后的字幕文本 (可选，用于双语字幕)
 }
 
 // 字幕语言信息接口
 export interface SubtitleLanguageInfo {
-  lan: string; // 语言代码
-  lan_doc: string; // 语言描述
-  subtitle_url?: string; // 字幕文件URL
-  subtitles?: SubtitleItem[];
+  lan: string // 语言代码
+  lan_doc: string // 语言描述
+  subtitle_url?: string // 字幕文件URL
+  subtitles?: SubtitleItem[]
 }
 
 // 带语言信息的字幕接口
 export interface SubtitleInfo {
-  lang: string; // 当前字幕语言代码
-  subtitles: SubtitleItem[]; // 字幕列表
+  lang: string // 当前字幕语言代码
+  subtitles: SubtitleItem[] // 字幕列表
 }
 
 // 视频类型
 export const VideoType = {
   YOUTUBE: 'youtube',
   BILIBILI: 'bilibili',
-} as const;
+} as const
 
-export type VideoType = typeof VideoType[keyof typeof VideoType];
+export type VideoType = (typeof VideoType)[keyof typeof VideoType]
 
 // 视频信息接口
 export interface VideoInfo {
-  aid: number;
-  bvid: string;
-  cid: number;
-  title: string;
-  pages: any[];
-  currentPage: number;
-  author?: string;
-  ctime?: number;
+  aid: number
+  bvid: string
+  cid: number
+  title: string
+  pages: any[]
+  currentPage: number
+  author?: string
+  ctime?: number
 }
 
 /**
@@ -138,20 +138,17 @@ export function getVideoId(platform: VideoType): string | null {
  * @returns 格式化后的时间字符串
  */
 export function formatTime(seconds: number): string {
-  const hours = Math.floor(seconds / 3600);
-  const mins = Math.floor((seconds % 3600) / 60);
-  const secs = Math.floor(seconds % 60);
+  const hours = Math.floor(seconds / 3600)
+  const mins = Math.floor((seconds % 3600) / 60)
+  const secs = Math.floor(seconds % 60)
 
-  const parts = [
-    mins.toString().padStart(2, '0'),
-    secs.toString().padStart(2, '0')
-  ];
+  const parts = [mins.toString().padStart(2, '0'), secs.toString().padStart(2, '0')]
 
   if (hours > 0) {
-    parts.unshift(hours.toString().padStart(2, '0'));
+    parts.unshift(hours.toString().padStart(2, '0'))
   }
 
-  return parts.join(':');
+  return parts.join(':')
 }
 
 /**
@@ -160,7 +157,10 @@ export function formatTime(seconds: number): string {
  * @param language 指定语言代码(可选)
  * @returns 字幕数组Promise
  */
-export async function getYouTubeSubtitles(videoId: string, language?: string): Promise<SubtitleItem[]> {
+export async function getYouTubeSubtitles(
+  videoId: string,
+  language?: string,
+): Promise<SubtitleItem[]> {
   try {
     // 第一步：获取logId
     const saveSubtitleLogUrl = `https://crx-api.savev.co/v2/oversea-extension/subtitle/saveSubtitleLog?url=https://www.youtube.com/watch?v=${videoId}`
@@ -199,7 +199,7 @@ export async function getYouTubeSubtitles(videoId: string, language?: string): P
       } else {
         // 检查是否有部分匹配（例如zh-Hans可能匹配Chinese (Simplified)）
         const partialMatch = availableLanguages.find(lang =>
-          lang.toLowerCase().includes(language.toLowerCase())
+          lang.toLowerCase().includes(language.toLowerCase()),
         )
         if (partialMatch) {
           selectedLanguage = partialMatch
@@ -218,7 +218,7 @@ export async function getYouTubeSubtitles(videoId: string, language?: string): P
 
         // 部分匹配
         const partialMatch = availableLanguages.find(lang =>
-          lang.toLowerCase().includes(priority.toLowerCase())
+          lang.toLowerCase().includes(priority.toLowerCase()),
         )
         if (partialMatch) {
           selectedLanguage = partialMatch
@@ -286,7 +286,7 @@ function parseSrt(srtContent: string): SubtitleItem[] {
       time: formatSrtTime(startTimeStr),
       startTime,
       endTime,
-      text
+      text,
     })
   }
 
@@ -322,28 +322,31 @@ function formatSrtTime(timeStr: string): string {
 export async function getBilibiliVideoInfo(bvid: string): Promise<VideoInfo> {
   try {
     // 获取视频完整信息，包括所有分p
-    const viewResponse = await fetch(`https://api.bilibili.com/x/web-interface/view?bvid=${bvid}`, { credentials: 'include' });
-    const viewData = await viewResponse.json();
+    const viewResponse = await fetch(`https://api.bilibili.com/x/web-interface/view?bvid=${bvid}`, {
+      credentials: 'include',
+    })
+    const viewData = await viewResponse.json()
 
     if (viewData.code !== 0) {
-      throw new Error(`获取视频信息失败: ${viewData.message}`);
+      throw new Error(`获取视频信息失败: ${viewData.message}`)
     }
 
-    const data = viewData.data;
-    const aid = data.aid;
-    const pages = data.pages;
-    const author = data.owner?.name;
-    const ctime = data.ctime;
-    const title = data.title;
+    const data = viewData.data
+    const aid = data.aid
+    const pages = data.pages
+    const author = data.owner?.name
+    const ctime = data.ctime
+    const title = data.title
 
     // 根据URL的'p'参数确定当前分p
-    const urlSearchParams = new URLSearchParams(window.location.search);
-    const p = parseInt(urlSearchParams.get('p') || '1');
-    const currentPageInfo = pages.find((item: { page: number; cid: number }) => item.page === p) || pages[0];
-    const cid = currentPageInfo ? currentPageInfo.cid : data.cid;
+    const urlSearchParams = new URLSearchParams(window.location.search)
+    const p = parseInt(urlSearchParams.get('p') || '1')
+    const currentPageInfo =
+      pages.find((item: { page: number; cid: number }) => item.page === p) || pages[0]
+    const cid = currentPageInfo ? currentPageInfo.cid : data.cid
 
     if (!cid) {
-      throw new Error('无法确定视频的CID');
+      throw new Error('无法确定视频的CID')
     }
 
     return {
@@ -354,11 +357,11 @@ export async function getBilibiliVideoInfo(bvid: string): Promise<VideoInfo> {
       pages,
       currentPage: p,
       author,
-      ctime
-    };
+      ctime,
+    }
   } catch (error) {
-    console.error('获取Bilibili视频信息失败:', error);
-    throw error; // 抛出错误让上层Hook处理
+    console.error('获取Bilibili视频信息失败:', error)
+    throw error // 抛出错误让上层Hook处理
   }
 }
 
@@ -368,7 +371,9 @@ export async function getBilibiliVideoInfo(bvid: string): Promise<VideoInfo> {
  * @returns 可用语言列表
  * @deprecated 建议使用 getBilibiliAvailableLanguages
  */
-export async function getBilibiliSubtitlesByCid(videoInfo: VideoInfo): Promise<SubtitleLanguageInfo[]> {
+export async function getBilibiliSubtitlesByCid(
+  videoInfo: VideoInfo,
+): Promise<SubtitleLanguageInfo[]> {
   return getBilibiliAvailableLanguages(videoInfo)
 }
 
@@ -381,7 +386,7 @@ export async function getBilibiliSubtitlesByCid(videoInfo: VideoInfo): Promise<S
  */
 export async function translateSubtitles(
   subtitles: SubtitleItem[],
-  _targetLanguage: string
+  _targetLanguage: string,
 ): Promise<SubtitleItem[]> {
   // 实际项目中，这里应该调用翻译API
   // 例如Google翻译、百度翻译、有道翻译等
@@ -389,7 +394,7 @@ export async function translateSubtitles(
   // 这里使用模拟的翻译结果
   return subtitles.map(subtitle => ({
     ...subtitle,
-    translatedText: `[译] ${subtitle.text}` // 模拟翻译结果
+    translatedText: `[译] ${subtitle.text}`, // 模拟翻译结果
   }))
 }
 
@@ -424,7 +429,7 @@ export async function getBilibiliSubtitles(bvid: string): Promise<SubtitleItem[]
  */
 export async function getSubtitlesByUrl(
   subtitleUrl: string,
-  languageCode: string
+  languageCode: string,
 ): Promise<SubtitleInfo> {
   try {
     // 处理URL格式
@@ -453,12 +458,12 @@ export async function getSubtitlesByUrl(
       time: formatTime(item.from),
       startTime: item.from * 1000,
       endTime: item.to * 1000,
-      text: item.content
+      text: item.content,
     }))
 
     return {
       lang: languageCode,
-      subtitles
+      subtitles,
     }
   } catch (error) {
     console.error('获取字幕内容失败:', error)

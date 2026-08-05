@@ -21,6 +21,8 @@
     "@tuple-gpt/ai-core": "workspace:*"
   },
   "devDependencies": {
+    "@tuple-gpt/config": "workspace:*",
+    "typescript": "~5.7.2",
     "vitest": "^3.1.1"
   }
 }

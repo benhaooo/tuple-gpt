@@ -3,7 +3,7 @@ import TabSelector from '../components/TabSelector.vue'
 import TabPreview from '../components/TabPreview.vue'
 import { useSelectedTabs } from '../composables/useSelectedTabs'
 import { backgroundClient } from '../utils/messages'
-import { createChromeChatStorage } from './chromeChatStorage'
+import { createChromeChatStorage } from './chrome-chat-storage'
 import { BrowserAgentClient, createBrowserAgentTools } from '../browser-agent'
 import ToolApproval from '@tuple-gpt/chat-vue/components/tools/ToolApproval.vue'
 

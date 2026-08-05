@@ -1,5 +1,5 @@
 import { createApp, type App, type ComponentPublicInstance } from 'vue'
-import { waitFor } from '@/utils/domUtils'
+import { waitFor } from '@/utils/dom-utils'
 import restStyles from '@unocss/reset/tailwind.css?inline'
 import themeStyles from '@tuple-gpt/theme/uno.css?inline'
 import shadowUnoStyles from 'virtual:tuple-gpt-shadow-uno-styles'

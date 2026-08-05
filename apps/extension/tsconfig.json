@@ -1,5 +1,5 @@
 {
-  "extends": "../../tsconfig.base.json",
+  "extends": "@tuple-gpt/config/tsconfig.json",
   "compilerOptions": {
     "paths": {
       "@/*": ["./src/*"]
@@ -9,6 +9,6 @@
     "esModuleInterop": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["src/**/*", "../../packages/ui-vue/env.d.ts"],
+  "include": ["src/**/*"],
   "exclude": ["dist", "node_modules"]
 }

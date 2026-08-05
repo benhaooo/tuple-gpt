@@ -7,7 +7,7 @@ import {
   getBilibiliVideoInfo,
   getBilibiliAvailableLanguages,
   getBilibiliSubtitlesByUrl,
-} from '../utils/subtitlesApi'
+} from '../utils/subtitles-api'
 
 export class BilibiliSubtitleManager extends BaseSubtitleManager {
   private currentVideoId = ''

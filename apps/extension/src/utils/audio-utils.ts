@@ -3,7 +3,7 @@
  * 获取Bilibili音频并使用Whisper API转录成字幕
  */
 
-import { SubtitleItem } from './subtitlesApi'
+import { SubtitleItem } from './subtitles-api'
 
 export interface TranscriptionOptions {
   whisperApiKey: string
@@ -27,29 +27,29 @@ export async function getBilibiliAudioInfo(): Promise<{ audioUrl: string; title:
   try {
     // 获取页面HTML内容
     const html = document.getElementsByTagName('html')[0].innerHTML
-    
+
     // 提取播放信息
     const playInfoMatch = html.match(/window\.__playinfo__=(.+?)<\/script/)
     if (!playInfoMatch || !playInfoMatch[1]) {
       throw new Error('无法找到视频播放信息')
     }
-    
+
     const playInfo = JSON.parse(playInfoMatch[1])
-    
+
     // 检查音频数据
     if (!playInfo.data?.dash?.audio || playInfo.data.dash.audio.length === 0) {
       throw new Error('该视频没有可用的音频流')
     }
-    
+
     const audioUrl = playInfo.data.dash.audio[0].baseUrl
     if (!audioUrl) {
       throw new Error('无法获取音频URL')
     }
-    
+
     // 获取视频标题
     const titleElement = document.querySelector('h1[title], .video-title, .bpx-player-top-title')
     let title = 'bilibili_audio'
-    
+
     if (titleElement) {
       title = titleElement.textContent?.trim() || title
     } else {
@@ -59,10 +59,10 @@ export async function getBilibiliAudioInfo(): Promise<{ audioUrl: string; title:
         title = pageTitle.replace(/\s*-\s*哔哩哔哩.*$/, '')
       }
     }
-    
+
     // 清理文件名中的非法字符
     title = title.replace(/[<>:"/\\|?*]/g, '_').substring(0, 100)
-    
+
     return { audioUrl, title }
   } catch (error) {
     console.error('获取Bilibili音频信息失败:', error)
@@ -75,7 +75,9 @@ export async function getBilibiliAudioInfo(): Promise<{ audioUrl: string; title:
  * @param options 转录选项
  * @returns Promise<TranscriptionResult>
  */
-export async function transcribeBilibiliAudio(options: TranscriptionOptions): Promise<TranscriptionResult> {
+export async function transcribeBilibiliAudio(
+  options: TranscriptionOptions,
+): Promise<TranscriptionResult> {
   try {
     const { audioUrl } = await getBilibiliAudioInfo()
 
@@ -93,7 +95,7 @@ export async function transcribeBilibiliAudio(options: TranscriptionOptions): Pr
     console.log('开始音频转录...')
     return await transcribeAudioWithWhisper(audioBlob, {
       apiKey: options.whisperApiKey,
-      apiEndpoint: options.whisperApiEndpoint || 'https://api.openai.com/v1/audio/transcriptions'
+      apiEndpoint: options.whisperApiEndpoint || 'https://api.openai.com/v1/audio/transcriptions',
     })
   } catch (error) {
     console.error('音频转录失败:', error)
@@ -108,8 +110,8 @@ export async function transcribeBilibiliAudio(options: TranscriptionOptions): Pr
  * @returns 转录结果
  */
 export async function transcribeAudioWithWhisper(
-  audioBlob: Blob, 
-  options: { apiKey: string; apiEndpoint: string }
+  audioBlob: Blob,
+  options: { apiKey: string; apiEndpoint: string },
 ): Promise<TranscriptionResult> {
   try {
     // 创建FormData
@@ -118,30 +120,32 @@ export async function transcribeAudioWithWhisper(
     formData.append('model', 'whisper-1')
     formData.append('response_format', 'verbose_json')
     formData.append('timestamp_granularities[]', 'segment')
-    
+
     // 调用Whisper API
     const response = await fetch(options.apiEndpoint, {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${options.apiKey}`
+        Authorization: `Bearer ${options.apiKey}`,
       },
-      body: formData
+      body: formData,
     })
-    
+
     if (!response.ok) {
       const errorText = await response.text()
-      throw new Error(`Whisper API调用失败: ${response.status} ${response.statusText}\n${errorText}`)
+      throw new Error(
+        `Whisper API调用失败: ${response.status} ${response.statusText}\n${errorText}`,
+      )
     }
-    
+
     const result = await response.json()
-    
+
     return {
       text: result.text,
       segments: result.segments?.map((segment: any) => ({
         start: segment.start,
         end: segment.end,
-        text: segment.text
-      }))
+        text: segment.text,
+      })),
     }
   } catch (error) {
     console.error('Whisper转录失败:', error)
@@ -157,19 +161,21 @@ export async function transcribeAudioWithWhisper(
 export function transcriptionToSubtitles(transcriptionResult: TranscriptionResult): SubtitleItem[] {
   if (!transcriptionResult.segments || transcriptionResult.segments.length === 0) {
     // 如果没有分段信息，创建一个单一字幕项
-    return [{
-      time: '00:00',
-      startTime: 0,
-      endTime: 0,
-      text: transcriptionResult.text || '转录内容为空'
-    }]
+    return [
+      {
+        time: '00:00',
+        startTime: 0,
+        endTime: 0,
+        text: transcriptionResult.text || '转录内容为空',
+      },
+    ]
   }
 
   return transcriptionResult.segments.map(segment => ({
     time: formatTime(segment.start),
     startTime: Math.round(segment.start * 1000), // 转换为毫秒并四舍五入
-    endTime: Math.round(segment.end * 1000),     // 转换为毫秒并四舍五入
-    text: segment.text.trim()
+    endTime: Math.round(segment.end * 1000), // 转换为毫秒并四舍五入
+    text: segment.text.trim(),
   }))
 }
 
@@ -183,8 +189,6 @@ function formatTime(seconds: number): string {
   const remainingSeconds = Math.floor(seconds % 60)
   return `${minutes.toString().padStart(2, '0')}:${remainingSeconds.toString().padStart(2, '0')}`
 }
-
-
 
 /**
  * 验证Whisper API密钥格式

@@ -3,7 +3,7 @@ import type {
   MediaTranscriptInput,
   MediaTranscriptOutput,
 } from '@tuple-gpt/browser-core'
-import { getYouTubeSubtitles } from '@/utils/subtitlesApi'
+import { getYouTubeSubtitles } from '@/utils/subtitles-api'
 import { BrowserAgentError } from '../../errors'
 import { withAbort } from '../abort'
 import type { PageRuntimeContext } from '../capability-registry'

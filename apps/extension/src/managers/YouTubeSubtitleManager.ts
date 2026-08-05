@@ -4,7 +4,7 @@ import {
   type SubtitleLanguageInfo,
   getYouTubeSubtitles,
   getVideoId,
-} from '../utils/subtitlesApi'
+} from '../utils/subtitles-api'
 
 export class YouTubeSubtitleManager extends BaseSubtitleManager {
   private videoTitle = ''
@@ -22,9 +22,7 @@ export class YouTubeSubtitleManager extends BaseSubtitleManager {
     console.log(`[Tuple-GPT] YouTube字幕初始化完成: ${this.videoTitle}`)
 
     return {
-      availableLanguages: [
-        { lan: 'auto', lan_doc: '自动', subtitle_url: '' },
-      ],
+      availableLanguages: [{ lan: 'auto', lan_doc: '自动', subtitle_url: '' }],
       videoTitle: this.videoTitle,
       videoId: this.currentVideoId,
     }
@@ -46,7 +44,9 @@ export class YouTubeSubtitleManager extends BaseSubtitleManager {
       throw new Error('无法获取字幕或该视频没有字幕')
     }
 
-    console.log(`[Tuple-GPT] YouTube字幕加载完成: ${language.lan_doc}, 共 ${subtitles.length} 条字幕`)
+    console.log(
+      `[Tuple-GPT] YouTube字幕加载完成: ${language.lan_doc}, 共 ${subtitles.length} 条字幕`,
+    )
 
     return subtitles
   }

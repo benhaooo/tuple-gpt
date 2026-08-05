@@ -1,0 +1,9 @@
+{
+  "name": "@tuple-gpt/config",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "exports": {
+    "./tsconfig.json": "./tsconfig.json"
+  }
+}
