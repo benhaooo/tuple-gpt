@@ -1,35 +1,10 @@
-import type { TranscriptionResult } from './audio-utils'
-import type { SubtitleItem } from './subtitles-api'
-
 export type RpcResponse<T = undefined> =
   | { success: true; data: T }
   | { success: false; error: string }
 
-export interface BilibiliAudioTranscriptionRequest {
-  whisperApiKey: string
-  whisperApiEndpoint?: string
-}
-
-export interface UrlChangePayload {
-  url: string
-}
-
-export interface BilibiliAudioTranscriptionPayload {
-  transcriptionResult: TranscriptionResult
-  subtitles: SubtitleItem[]
-}
-
 // ── Schema：新增 RPC 只需在此处添加一条 ──
 
 export interface RpcSchema {
-  transcribeBilibiliAudio: {
-    req: BilibiliAudioTranscriptionRequest
-    res: BilibiliAudioTranscriptionPayload
-  }
-  notifyUrlChanged: {
-    req: UrlChangePayload
-    res: void
-  }
   openOptionsPage: {
     req: undefined
     res: void
@@ -58,10 +33,10 @@ export type RpcHandlers = {
 
 // ── 内部工具 ──
 
-function buildMessage<K extends RpcKey>(key: K, ...args: RequestArgs<K>) {
+function buildMessage<K extends RpcKey>(key: K, data?: unknown) {
   return {
     method: key,
-    data: args[0],
+    data,
   } as RpcMessage<K>
 }
 
@@ -109,24 +84,9 @@ type BackgroundClient = {
   [K in RpcKey]: (...args: RequestArgs<K>) => Promise<RpcResponse<ResponseOf<K>>>
 }
 
-type TabClient = {
-  [K in RpcKey]: (tabId: number, ...args: RequestArgs<K>) => Promise<RpcResponse<ResponseOf<K>>>
-}
-
 export const backgroundClient = new Proxy({} as BackgroundClient, {
   get(_, key) {
     return (...args: unknown[]) =>
-      chrome.runtime
-        .sendMessage(buildMessage(key as RpcKey, ...(args as [any])))
-        .catch(toRpcFailure)
-  },
-})
-
-export const tabClient = new Proxy({} as TabClient, {
-  get(_, key) {
-    return (tabId: number, ...args: unknown[]) =>
-      chrome.tabs
-        .sendMessage(tabId, buildMessage(key as RpcKey, ...(args as [any])))
-        .catch(toRpcFailure)
+      chrome.runtime.sendMessage(buildMessage(key as RpcKey, args[0])).catch(toRpcFailure)
   },
 })

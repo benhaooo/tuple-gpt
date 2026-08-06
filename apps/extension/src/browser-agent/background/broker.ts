@@ -54,11 +54,7 @@ export class BrowserAgentBroker implements BrowserAgentGateway {
     }
     const page = await this.pageIdentity(request.tabId, signal)
     this.assertGuard(request, page)
-    if (
-      request.capability === 'page.read' ||
-      request.capability === 'page.find' ||
-      request.capability === 'media.transcript'
-    ) {
+    if (request.capability === 'page.read' || request.capability === 'page.find') {
       const response = await this.content.invoke(
         request.tabId,
         { capability: request.capability, input: request.input } as never,
@@ -155,7 +151,7 @@ export class BrowserAgentBroker implements BrowserAgentGateway {
         id === 'page.wait' ||
         id === 'media.control' ||
         advertised.has(id),
-      ...(!advertised.has(id) && ['page.read', 'page.find', 'media.transcript'].includes(id)
+      ...(!advertised.has(id) && ['page.read', 'page.find'].includes(id)
         ? { reason: 'Not advertised by page runtime' }
         : {}),
     }))

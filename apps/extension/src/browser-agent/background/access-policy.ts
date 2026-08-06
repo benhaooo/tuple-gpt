@@ -8,7 +8,6 @@ export type BrowserAccessOperation =
   | 'manage'
   | 'read'
   | 'find'
-  | 'transcript'
   | 'debugger'
   | 'interact'
 

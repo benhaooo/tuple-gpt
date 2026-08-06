@@ -16,8 +16,6 @@ import {
   TabManageOutputSchema,
 } from './automation'
 import {
-  MediaTranscriptInputSchema,
-  MediaTranscriptOutputSchema,
   PageFindInputSchema,
   PageFindOutputSchema,
   PageReadInputSchema,
@@ -35,7 +33,6 @@ export const BrowserToolNames = [
   'browser_screenshot',
   'browser_interact',
   'browser_wait',
-  'browser_get_video_transcript',
   'browser_control_video',
 ] as const
 
@@ -225,19 +222,6 @@ export const BrowserWaitOutputSchema = Type.Object(
 export type BrowserWaitInput = Static<typeof BrowserWaitInputSchema>
 export type BrowserWaitOutput = Static<typeof BrowserWaitOutputSchema>
 
-export const BrowserGetVideoTranscriptInputSchema = withTabTarget(MediaTranscriptInputSchema)
-
-export const BrowserGetVideoTranscriptOutputSchema = Type.Object(
-  {
-    tabId: Type.Integer({ minimum: 0 }),
-    result: MediaTranscriptOutputSchema,
-  },
-  ExactObjectOptions,
-)
-
-export type BrowserGetVideoTranscriptInput = Static<typeof BrowserGetVideoTranscriptInputSchema>
-export type BrowserGetVideoTranscriptOutput = Static<typeof BrowserGetVideoTranscriptOutputSchema>
-
 export const BrowserControlVideoInputSchema = objectUnion([
   withTabTarget(MediaControlActionSchemas[0]),
   withTabTarget(MediaControlActionSchemas[1]),
@@ -294,10 +278,6 @@ export const BrowserToolSchemas = {
   browser_wait: {
     input: BrowserWaitInputSchema,
     output: BrowserWaitOutputSchema,
-  },
-  browser_get_video_transcript: {
-    input: BrowserGetVideoTranscriptInputSchema,
-    output: BrowserGetVideoTranscriptOutputSchema,
   },
   browser_control_video: {
     input: BrowserControlVideoInputSchema,

@@ -102,58 +102,6 @@ export const PageFindOutputSchema = Type.Object(
 
 export type PageFindOutput = Static<typeof PageFindOutputSchema>
 
-export const TranscriptSegmentSchema = Type.Object(
-  {
-    startMs: Type.Number({ minimum: 0 }),
-    endMs: Type.Optional(Type.Number({ minimum: 0 })),
-    text: Type.String(),
-  },
-  ExactObjectOptions,
-)
-
-export type TranscriptSegment = Static<typeof TranscriptSegmentSchema>
-
-export const MediaIdentitySchema = Type.Object(
-  {
-    id: NonEmptyStringSchema,
-    kind: Type.Literal('video'),
-    title: Type.Optional(Type.String()),
-    durationMs: Type.Optional(Type.Number({ minimum: 0 })),
-  },
-  ExactObjectOptions,
-)
-
-export type MediaIdentity = Static<typeof MediaIdentitySchema>
-
-export const MediaTranscriptInputSchema = Type.Object(
-  {
-    language: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })),
-    startMs: Type.Optional(Type.Number({ minimum: 0 })),
-    endMs: Type.Optional(Type.Number({ minimum: 0 })),
-    cursor: Type.Optional(CursorSchema),
-    maxSegments: Type.Optional(Type.Integer({ minimum: 1, maximum: 200 })),
-  },
-  ExactObjectOptions,
-)
-
-export type MediaTranscriptInput = Static<typeof MediaTranscriptInputSchema>
-
-export const MediaTranscriptOutputSchema = Type.Object(
-  {
-    page: PageIdentitySchema,
-    media: MediaIdentitySchema,
-    language: TranscriptLanguageSchema,
-    availableLanguages: Type.Array(TranscriptLanguageSchema),
-    segments: Type.Array(TranscriptSegmentSchema),
-    capturedAt: TimestampSchema,
-    truncated: Type.Boolean(),
-    nextCursor: Type.Optional(CursorSchema),
-  },
-  ExactObjectOptions,
-)
-
-export type MediaTranscriptOutput = Static<typeof MediaTranscriptOutputSchema>
-
 interface CapabilityContract<TInput extends TSchema, TOutput extends TSchema> {
   version: 1
   input: TInput
@@ -200,11 +148,6 @@ export const CapabilitySchemas = {
     version: 1,
     input: PageWaitInputSchema,
     output: PageWaitOutputSchema,
-  },
-  'media.transcript': {
-    version: 1,
-    input: MediaTranscriptInputSchema,
-    output: MediaTranscriptOutputSchema,
   },
   'media.control': {
     version: 1,
@@ -268,10 +211,6 @@ export const CapabilityInvokeRequestSchema = Type.Union([
     ExactObjectOptions,
   ),
   Type.Object(
-    { capability: Type.Literal('media.transcript'), input: MediaTranscriptInputSchema },
-    ExactObjectOptions,
-  ),
-  Type.Object(
     { capability: Type.Literal('media.control'), input: MediaControlInputSchema },
     ExactObjectOptions,
   ),
@@ -310,10 +249,6 @@ export const CapabilityInvokeResponseSchema = Type.Union([
   ),
   Type.Object(
     { capability: Type.Literal('page.wait'), output: PageWaitOutputSchema },
-    ExactObjectOptions,
-  ),
-  Type.Object(
-    { capability: Type.Literal('media.transcript'), output: MediaTranscriptOutputSchema },
     ExactObjectOptions,
   ),
   Type.Object(

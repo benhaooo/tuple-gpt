@@ -18,8 +18,6 @@ import {
 } from './automation'
 import {
   CapabilityDescriptorSchema,
-  MediaTranscriptInputSchema,
-  MediaTranscriptOutputSchema,
   PageFindInputSchema,
   PageFindOutputSchema,
   PageIdentitySchema,
@@ -123,7 +121,6 @@ export const BrokerInvokeRequestSchema = Type.Union([
   createBrokerInvokeRequestSchema('page.screenshot', PageScreenshotInputSchema),
   createBrokerInvokeRequestSchema('page.interact', PageInteractInputSchema),
   createBrokerInvokeRequestSchema('page.wait', PageWaitInputSchema),
-  createBrokerInvokeRequestSchema('media.transcript', MediaTranscriptInputSchema),
   createBrokerInvokeRequestSchema('media.control', MediaControlInputSchema),
 ])
 
@@ -138,7 +135,6 @@ export const BrokerInvokeResponseSchema = Type.Union([
   createBrokerInvokeResponseSchema('page.screenshot', PageScreenshotOutputSchema),
   createBrokerInvokeResponseSchema('page.interact', PageInteractOutputSchema),
   createBrokerInvokeResponseSchema('page.wait', PageWaitOutputSchema),
-  createBrokerInvokeResponseSchema('media.transcript', MediaTranscriptOutputSchema),
   createBrokerInvokeResponseSchema('media.control', MediaControlOutputSchema),
 ])
 
@@ -166,10 +162,6 @@ export const PageInvokeRequestSchema = Type.Union([
     { capability: Type.Literal('page.find'), input: PageFindInputSchema },
     ExactObjectOptions,
   ),
-  Type.Object(
-    { capability: Type.Literal('media.transcript'), input: MediaTranscriptInputSchema },
-    ExactObjectOptions,
-  ),
 ])
 export type PageInvokeRequest = Static<typeof PageInvokeRequestSchema>
 
@@ -180,10 +172,6 @@ export const PageInvokeResponseSchema = Type.Union([
   ),
   Type.Object(
     { capability: Type.Literal('page.find'), output: PageFindOutputSchema },
-    ExactObjectOptions,
-  ),
-  Type.Object(
-    { capability: Type.Literal('media.transcript'), output: MediaTranscriptOutputSchema },
     ExactObjectOptions,
   ),
 ])

@@ -100,9 +100,6 @@ importers:
       await-to-js:
         specifier: ^3.0.0
         version: 3.0.0
-      marked:
-        specifier: ^15.0.12
-        version: 15.0.12
       pinia:
         specifier: ^3.0.3
         version: 3.0.4(typescript@5.7.3)(vue@3.5.27(typescript@5.7.3))

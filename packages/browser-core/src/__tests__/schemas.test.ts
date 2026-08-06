@@ -6,7 +6,6 @@ import {
   BrowserScreenshotInputSchema,
   BrowserToolNames,
   BrowserToolSchemas,
-  BrowserGetVideoTranscriptInputSchema,
   BrowserListTabsInputSchema,
   BrowserReadPageInputSchema,
   BrowserControlVideoInputSchema,
@@ -39,12 +38,6 @@ describe('browser-core schemas', () => {
       validateSchema(BrowserReadPageInputSchema, {
         tabId: 4,
         maxChars: 32001,
-      }).success,
-    ).toBe(false)
-    expect(
-      validateSchema(BrowserGetVideoTranscriptInputSchema, {
-        tabId: 4,
-        maxSegments: 201,
       }).success,
     ).toBe(false)
     expect(validateSchema(BrowserListTabsInputSchema, { unexpected: true }).success).toBe(false)

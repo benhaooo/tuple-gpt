@@ -18,7 +18,7 @@ export class PageCapabilityRuntime {
   private readonly registry = createCapabilityRegistry()
   private readonly documentId = crypto.randomUUID()
   private readonly controllers = new Map<string, AbortController>()
-  private readonly providerLoads = new Map<string, Promise<void>>()
+  private providerLoad: Promise<void> | null = null
   private url = location.href
   private revision = 0
 
@@ -62,7 +62,7 @@ export class PageCapabilityRuntime {
 
   async invoke(request: PageInvokeRequest, signal: AbortSignal) {
     throwIfAborted(signal)
-    await this.ensureProviders(request.capability, this.page().url)
+    await this.ensureProviders()
     throwIfAborted(signal)
     const output = await this.registry.invoke(
       request.capability,
@@ -103,60 +103,24 @@ export class PageCapabilityRuntime {
     if (context.document.body) {
       capabilities.push({ id: 'page.find', version: CapabilitySchemas['page.find'].version })
     }
-    if (isSupportedVideoPage(context.page.url)) {
-      capabilities.push({
-        id: 'media.transcript',
-        version: CapabilitySchemas['media.transcript'].version,
-      })
-    }
     return capabilities.sort((left, right) => left.id.localeCompare(right.id))
   }
 
-  private ensureProviders(capability: PageInvokeRequest['capability'], url: string): Promise<void> {
-    const group = capability === 'media.transcript' ? transcriptProviderGroup(url) : 'generic'
-    const existing = this.providerLoads.get(group)
-    if (existing) return existing
-    const load = this.loadProviders(group).catch(error => {
-      this.providerLoads.delete(group)
+  private ensureProviders(): Promise<void> {
+    if (this.providerLoad) return this.providerLoad
+    const load = this.loadProviders().catch(error => {
+      this.providerLoad = null
       throw error
     })
-    this.providerLoads.set(group, load)
+    this.providerLoad = load
     return load
   }
 
-  private async loadProviders(group: string): Promise<void> {
-    if (group === 'generic') {
-      const { GenericPageFindProvider, GenericPageReadProvider } =
-        await import('./providers/generic')
-      this.registry.register(new GenericPageReadProvider())
-      this.registry.register(new GenericPageFindProvider())
-      return
-    }
-    if (group === 'youtube') {
-      const { YouTubeTranscriptProvider } = await import('./providers/youtube')
-      this.registry.register(new YouTubeTranscriptProvider())
-      return
-    }
-    if (group === 'bilibili') {
-      const { BilibiliTranscriptProvider } = await import('./providers/bilibili')
-      this.registry.register(new BilibiliTranscriptProvider())
-    }
+  private async loadProviders(): Promise<void> {
+    const { GenericPageFindProvider, GenericPageReadProvider } = await import('./providers/generic')
+    this.registry.register(new GenericPageReadProvider())
+    this.registry.register(new GenericPageFindProvider())
   }
-}
-
-function transcriptProviderGroup(value: string): 'youtube' | 'bilibili' | 'unsupported' {
-  const url = new URL(value)
-  if (url.hostname === 'youtube.com' || url.hostname.endsWith('.youtube.com')) return 'youtube'
-  if (url.hostname === 'bilibili.com' || url.hostname.endsWith('.bilibili.com')) return 'bilibili'
-  return 'unsupported'
-}
-
-function isSupportedVideoPage(value: string): boolean {
-  const url = new URL(value)
-  const group = transcriptProviderGroup(value)
-  if (group === 'youtube') return url.pathname === '/watch' && !!url.searchParams.get('v')
-  if (group === 'bilibili') return url.pathname.startsWith('/video/')
-  return false
 }
 
 export function registerPageCapabilityRuntime(runtime = new PageCapabilityRuntime()): () => void {

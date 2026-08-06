@@ -193,10 +193,6 @@ const browserTools: Record<BrowserToolName, BrowserToolSpec> = {
     description: 'Wait for a page condition.',
     run: pageText('page.wait'),
   },
-  browser_get_video_transcript: {
-    description: 'Get a transcript from a supported video page.',
-    run: pageText('media.transcript'),
-  },
   browser_control_video: {
     description: 'Control playback of a video or audio element.',
     effect: 'write',

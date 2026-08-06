@@ -34,17 +34,5 @@ export default defineManifest({
       all_frames: true,
       match_about_blank: true,
     },
-    {
-      // 在哔哩哔哩视频页面注入脚本
-      matches: ['https://www.bilibili.com/video/*'],
-      js: ['src/content/bilibili.ts'],
-      run_at: 'document_idle',
-    },
-    {
-      // 在YouTube视频页面注入脚本
-      matches: ['https://www.youtube.com/watch*'],
-      js: ['src/content/youtube.ts'],
-      run_at: 'document_idle',
-    },
   ],
 })
