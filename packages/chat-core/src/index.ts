@@ -6,7 +6,6 @@ export type {
   ChatMessage,
   ChatTurn,
   Conversation,
-  ErrorBlock,
   MessageContent,
   MessageAttachment,
   MessageRole,
@@ -95,7 +94,7 @@ export {
   streamAssistantReply,
   type ChatRuntimeEvent,
   type StreamAssistantReplyInput,
-} from './runtime'
+} from './reply-stream'
 
 export { getErrorMessage } from './utils/error'
 

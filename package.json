@@ -4,10 +4,8 @@
   "description": "Tuple GPT Monorepo",
   "private": true,
   "scripts": {
-    "dev:web": "pnpm --filter @tuple-gpt/web dev",
     "dev:extension": "pnpm --filter @tuple-gpt/extension dev",
     "build:all": "pnpm -r build",
-    "build:web": "pnpm --filter @tuple-gpt/web build",
     "build:extension": "pnpm --filter @tuple-gpt/extension build",
     "type-check": "pnpm -r type-check",
     "lint": "eslint .",

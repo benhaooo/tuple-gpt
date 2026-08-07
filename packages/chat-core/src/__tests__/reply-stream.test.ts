@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FinishReason, ProviderType, StreamEventType } from '@tuple-gpt/ai-core'
-import { streamAssistantReply, type ChatRuntimeEvent } from '../runtime'
+import { streamAssistantReply, type ChatRuntimeEvent } from '../reply-stream'
 import type { ChatMessage, Provider } from '#types'
 
 const { chatMock } = vi.hoisted(() => ({ chatMock: vi.fn() }))

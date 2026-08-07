@@ -23,7 +23,7 @@ import {
   prepareSaveUserMessage,
   prepareSendMessage,
 } from './flow'
-import { streamAssistantReply, type ChatRuntimeEvent } from './runtime'
+import { streamAssistantReply, type ChatRuntimeEvent } from './reply-stream'
 import type {
   AgentResource,
   AgentRunConfig,
