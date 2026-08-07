@@ -2,12 +2,12 @@ import type { Static, TSchema } from '@sinclair/typebox'
 import { Value } from '@sinclair/typebox/value'
 import { BrowserCoreError, createBrowserError } from './errors'
 
-export interface ValidationIssue {
+interface ValidationIssue {
   path: string
   message: string
 }
 
-export type ValidationResult<T> =
+type ValidationResult<T> =
   | { success: true; value: T }
   | { success: false; issues: ValidationIssue[] }
 

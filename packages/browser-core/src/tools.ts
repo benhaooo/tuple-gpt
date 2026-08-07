@@ -40,7 +40,7 @@ export type BrowserToolName = (typeof BrowserToolNames)[number]
 
 export const BrowserToolNameSchema = Type.Union(BrowserToolNames.map(name => Type.Literal(name)))
 
-export const BrowserTabSummarySchema = Type.Object(
+const BrowserTabSummarySchema = Type.Object(
   {
     tabId: Type.Integer({ minimum: 0 }),
     windowId: Type.Integer(),
@@ -101,8 +101,8 @@ function objectUnion<TSchemas extends TSchema[]>(schemas: [...TSchemas]) {
   return { ...Type.Union(schemas), type: 'object' as const }
 }
 
-export const BrowserDescribeTabInputSchema = withTabTarget(TabDescribeInputSchema)
-export const BrowserDescribeTabOutputSchema = Type.Object(
+const BrowserDescribeTabInputSchema = withTabTarget(TabDescribeInputSchema)
+const BrowserDescribeTabOutputSchema = Type.Object(
   {
     tabId: Type.Integer({ minimum: 0 }),
     result: TabDescribeOutputSchema,
@@ -122,7 +122,7 @@ export const BrowserManageTabInputSchema = objectUnion([
   withTabTarget(TabManageActionSchemas[5]),
   withTabTarget(TabManageActionSchemas[6]),
 ])
-export const BrowserManageTabOutputSchema = Type.Object(
+const BrowserManageTabOutputSchema = Type.Object(
   {
     tabId: Type.Integer({ minimum: 0 }),
     result: TabManageOutputSchema,
@@ -135,7 +135,7 @@ export type BrowserManageTabOutput = Static<typeof BrowserManageTabOutputSchema>
 
 export const BrowserReadPageInputSchema = withTabTarget(PageReadInputSchema)
 
-export const BrowserReadPageOutputSchema = Type.Object(
+const BrowserReadPageOutputSchema = Type.Object(
   {
     tabId: Type.Integer({ minimum: 0 }),
     result: PageReadOutputSchema,
@@ -146,9 +146,9 @@ export const BrowserReadPageOutputSchema = Type.Object(
 export type BrowserReadPageInput = Static<typeof BrowserReadPageInputSchema>
 export type BrowserReadPageOutput = Static<typeof BrowserReadPageOutputSchema>
 
-export const BrowserFindInPageInputSchema = withTabTarget(PageFindInputSchema)
+const BrowserFindInPageInputSchema = withTabTarget(PageFindInputSchema)
 
-export const BrowserFindInPageOutputSchema = Type.Object(
+const BrowserFindInPageOutputSchema = Type.Object(
   {
     tabId: Type.Integer({ minimum: 0 }),
     result: PageFindOutputSchema,
@@ -159,8 +159,8 @@ export const BrowserFindInPageOutputSchema = Type.Object(
 export type BrowserFindInPageInput = Static<typeof BrowserFindInPageInputSchema>
 export type BrowserFindInPageOutput = Static<typeof BrowserFindInPageOutputSchema>
 
-export const BrowserSnapshotPageInputSchema = withTabTarget(PageSnapshotInputSchema)
-export const BrowserSnapshotPageOutputSchema = Type.Object(
+const BrowserSnapshotPageInputSchema = withTabTarget(PageSnapshotInputSchema)
+const BrowserSnapshotPageOutputSchema = Type.Object(
   {
     tabId: Type.Integer({ minimum: 0 }),
     result: PageSnapshotOutputSchema,
@@ -172,7 +172,7 @@ export type BrowserSnapshotPageInput = Static<typeof BrowserSnapshotPageInputSch
 export type BrowserSnapshotPageOutput = Static<typeof BrowserSnapshotPageOutputSchema>
 
 export const BrowserScreenshotInputSchema = withTabTarget(PageScreenshotInputSchema)
-export const BrowserScreenshotOutputSchema = Type.Object(
+const BrowserScreenshotOutputSchema = Type.Object(
   {
     tabId: Type.Integer({ minimum: 0 }),
     result: PageScreenshotOutputSchema,
@@ -193,7 +193,7 @@ export const BrowserInteractInputSchema = objectUnion([
   withTabTarget(PageInteractActionSchemas[6]),
   withTabTarget(PageInteractActionSchemas[7]),
 ])
-export const BrowserInteractOutputSchema = Type.Object(
+const BrowserInteractOutputSchema = Type.Object(
   {
     tabId: Type.Integer({ minimum: 0 }),
     result: PageInteractOutputSchema,
@@ -204,14 +204,14 @@ export const BrowserInteractOutputSchema = Type.Object(
 export type BrowserInteractInput = Static<typeof BrowserInteractInputSchema>
 export type BrowserInteractOutput = Static<typeof BrowserInteractOutputSchema>
 
-export const BrowserWaitInputSchema = objectUnion([
+const BrowserWaitInputSchema = objectUnion([
   withTabTarget(PageWaitConditionSchemas[0]),
   withTabTarget(PageWaitConditionSchemas[1]),
   withTabTarget(PageWaitConditionSchemas[2]),
   withTabTarget(PageWaitConditionSchemas[3]),
   withTabTarget(PageWaitConditionSchemas[4]),
 ])
-export const BrowserWaitOutputSchema = Type.Object(
+const BrowserWaitOutputSchema = Type.Object(
   {
     tabId: Type.Integer({ minimum: 0 }),
     result: PageWaitOutputSchema,
@@ -231,7 +231,7 @@ export const BrowserControlVideoInputSchema = objectUnion([
   withTabTarget(MediaControlActionSchemas[5]),
   withTabTarget(MediaControlActionSchemas[6]),
 ])
-export const BrowserControlVideoOutputSchema = Type.Object(
+const BrowserControlVideoOutputSchema = Type.Object(
   {
     tabId: Type.Integer({ minimum: 0 }),
     result: MediaControlOutputSchema,

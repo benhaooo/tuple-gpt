@@ -1,7 +1,7 @@
 import { Type, type Static } from '@sinclair/typebox'
 import { ExactObjectOptions, JsonValueSchema, type JsonValue } from './common'
 
-export const BrowserErrorCodes = [
+const BrowserErrorCodes = [
   'INVALID_ARGUMENT',
   'TAB_NOT_FOUND',
   'PAGE_UNREACHABLE',
@@ -26,7 +26,7 @@ export const BrowserErrorCodes = [
   'INTERNAL',
 ] as const
 
-export const BrowserErrorCodeSchema = Type.Union(BrowserErrorCodes.map(code => Type.Literal(code)))
+const BrowserErrorCodeSchema = Type.Union(BrowserErrorCodes.map(code => Type.Literal(code)))
 
 export type BrowserErrorCode = Static<typeof BrowserErrorCodeSchema>
 

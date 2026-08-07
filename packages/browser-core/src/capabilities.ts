@@ -30,7 +30,7 @@ import {
 export { CapabilityVersionSchema, PageIdentitySchema, TranscriptLanguageSchema }
 export type { PageIdentity, TranscriptLanguage }
 
-export const PageReadModeSchema = Type.Union([
+const PageReadModeSchema = Type.Union([
   Type.Literal('article'),
   Type.Literal('document'),
   Type.Literal('visible'),
@@ -76,7 +76,7 @@ export const PageFindInputSchema = Type.Object(
 
 export type PageFindInput = Static<typeof PageFindInputSchema>
 
-export const PageFindMatchSchema = Type.Object(
+const PageFindMatchSchema = Type.Object(
   {
     index: Type.Integer({ minimum: 0 }),
     startOffset: Type.Integer({ minimum: 0 }),
@@ -163,7 +163,7 @@ type CapabilityContractFor<K extends CapabilityId> = (typeof CapabilitySchemas)[
 export type CapabilityInput<K extends CapabilityId> = Static<CapabilityContractFor<K>['input']>
 export type CapabilityOutput<K extends CapabilityId> = Static<CapabilityContractFor<K>['output']>
 
-export const CapabilityIdSchema = Type.Union(
+const CapabilityIdSchema = Type.Union(
   (Object.keys(CapabilitySchemas) as CapabilityId[]).map(capability => Type.Literal(capability)),
 )
 

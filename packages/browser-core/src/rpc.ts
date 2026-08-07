@@ -112,7 +112,7 @@ function createBrokerInvokeResponseSchema<TCapability extends string, TOutput ex
   )
 }
 
-export const BrokerInvokeRequestSchema = Type.Union([
+const BrokerInvokeRequestSchema = Type.Union([
   createBrokerInvokeRequestSchema('tab.describe', TabDescribeInputSchema),
   createBrokerInvokeRequestSchema('tab.manage', TabManageInputSchema),
   createBrokerInvokeRequestSchema('page.read', PageReadInputSchema),
@@ -126,7 +126,7 @@ export const BrokerInvokeRequestSchema = Type.Union([
 
 export type BrokerInvokeRequest = Static<typeof BrokerInvokeRequestSchema>
 
-export const BrokerInvokeResponseSchema = Type.Union([
+const BrokerInvokeResponseSchema = Type.Union([
   createBrokerInvokeResponseSchema('tab.describe', TabDescribeOutputSchema),
   createBrokerInvokeResponseSchema('tab.manage', TabManageOutputSchema),
   createBrokerInvokeResponseSchema('page.read', PageReadOutputSchema),
@@ -140,9 +140,9 @@ export const BrokerInvokeResponseSchema = Type.Union([
 
 export type BrokerInvokeResponse = Static<typeof BrokerInvokeResponseSchema>
 
-export const PageDescribeInputSchema = Type.Object({}, ExactObjectOptions)
+const PageDescribeInputSchema = Type.Object({}, ExactObjectOptions)
 
-export const PageDescribeOutputSchema = Type.Object(
+const PageDescribeOutputSchema = Type.Object(
   {
     runtimeVersion: Type.Literal(BrowserRpcVersion),
     page: PageIdentitySchema,
@@ -153,7 +153,7 @@ export const PageDescribeOutputSchema = Type.Object(
 
 export type PageDescribeOutput = Static<typeof PageDescribeOutputSchema>
 
-export const PageInvokeRequestSchema = Type.Union([
+const PageInvokeRequestSchema = Type.Union([
   Type.Object(
     { capability: Type.Literal('page.read'), input: PageReadInputSchema },
     ExactObjectOptions,
@@ -165,7 +165,7 @@ export const PageInvokeRequestSchema = Type.Union([
 ])
 export type PageInvokeRequest = Static<typeof PageInvokeRequestSchema>
 
-export const PageInvokeResponseSchema = Type.Union([
+const PageInvokeResponseSchema = Type.Union([
   Type.Object(
     { capability: Type.Literal('page.read'), output: PageReadOutputSchema },
     ExactObjectOptions,
@@ -177,21 +177,18 @@ export const PageInvokeResponseSchema = Type.Union([
 ])
 export type PageInvokeResponse = Static<typeof PageInvokeResponseSchema>
 
-export const PageCancelInputSchema = Type.Object(
-  { targetRequestId: RequestIdSchema },
-  ExactObjectOptions,
-)
+const PageCancelInputSchema = Type.Object({ targetRequestId: RequestIdSchema }, ExactObjectOptions)
 
-export const PageCancelOutputSchema = Type.Object({ cancelled: Type.Boolean() }, ExactObjectOptions)
+const PageCancelOutputSchema = Type.Object({ cancelled: Type.Boolean() }, ExactObjectOptions)
 
-export type PageCancelInput = Static<typeof PageCancelInputSchema>
-export type PageCancelOutput = Static<typeof PageCancelOutputSchema>
+type PageCancelInput = Static<typeof PageCancelInputSchema>
+type PageCancelOutput = Static<typeof PageCancelOutputSchema>
 
-export const BrowserArtifactReadInputSchema = Type.Object(
+const BrowserArtifactReadInputSchema = Type.Object(
   { artifactId: Type.String({ minLength: 1, maxLength: 256 }) },
   ExactObjectOptions,
 )
-export const BrowserArtifactReadOutputSchema = Type.Object(
+const BrowserArtifactReadOutputSchema = Type.Object(
   {
     artifact: ArtifactRefSchema,
     encoding: Type.Union([Type.Literal('base64'), Type.Literal('utf8')]),
@@ -199,7 +196,7 @@ export const BrowserArtifactReadOutputSchema = Type.Object(
   },
   ExactObjectOptions,
 )
-export type BrowserArtifactReadInput = Static<typeof BrowserArtifactReadInputSchema>
+type BrowserArtifactReadInput = Static<typeof BrowserArtifactReadInputSchema>
 export type BrowserArtifactReadOutput = Static<typeof BrowserArtifactReadOutputSchema>
 
 const BackgroundListTabsRequestSchema = createRequestEnvelopeSchema(

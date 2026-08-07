@@ -8,7 +8,7 @@ import {
 import { BrowserCoreError, createBrowserError } from './errors'
 import { assertSchema } from './validation'
 
-export type MaybePromise<T> = T | Promise<T>
+type MaybePromise<T> = T | Promise<T>
 
 export interface CapabilityExecutionContext {
   signal: AbortSignal

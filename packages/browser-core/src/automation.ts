@@ -10,7 +10,7 @@ import {
   TranscriptLanguageSchema,
 } from './common'
 
-export const ArtifactKindSchema = Type.Union([
+const ArtifactKindSchema = Type.Union([
   Type.Literal('dom_snapshot'),
   Type.Literal('accessibility_tree'),
   Type.Literal('screenshot'),
@@ -33,7 +33,7 @@ export const ArtifactRefSchema = Type.Object(
 
 export type ArtifactRef = Static<typeof ArtifactRefSchema>
 
-export const ElementBoundsSchema = Type.Object(
+const ElementBoundsSchema = Type.Object(
   {
     x: Type.Number(),
     y: Type.Number(),
@@ -45,7 +45,7 @@ export const ElementBoundsSchema = Type.Object(
 
 export type ElementBounds = Static<typeof ElementBoundsSchema>
 
-export const ElementSnapshotSchema = Type.Object(
+const ElementSnapshotSchema = Type.Object(
   {
     elementRef: NonEmptyStringSchema,
     role: Type.Optional(Type.String()),
@@ -64,13 +64,13 @@ export const ElementSnapshotSchema = Type.Object(
 
 export type ElementSnapshot = Static<typeof ElementSnapshotSchema>
 
-export const TabStatusSchema = Type.Union([
+const TabStatusSchema = Type.Union([
   Type.Literal('loading'),
   Type.Literal('complete'),
   Type.Literal('unloaded'),
 ])
 
-export const TabDescriptorSchema = Type.Object(
+const TabDescriptorSchema = Type.Object(
   {
     tabId: Type.Integer({ minimum: 0 }),
     windowId: Type.Integer(),
@@ -88,7 +88,7 @@ export const TabDescriptorSchema = Type.Object(
 
 export type TabDescriptor = Static<typeof TabDescriptorSchema>
 
-export const AvailableCapabilitySchema = Type.Object(
+const AvailableCapabilitySchema = Type.Object(
   {
     id: NonEmptyStringSchema,
     version: CapabilityVersionSchema,
@@ -118,18 +118,15 @@ export const TabDescribeOutputSchema = Type.Object(
 
 export type TabDescribeOutput = Static<typeof TabDescribeOutputSchema>
 
-export const TabActivateInputSchema = Type.Object(
-  { action: Type.Literal('activate') },
-  ExactObjectOptions,
-)
-export const TabReloadInputSchema = Type.Object(
+const TabActivateInputSchema = Type.Object({ action: Type.Literal('activate') }, ExactObjectOptions)
+const TabReloadInputSchema = Type.Object(
   {
     action: Type.Literal('reload'),
     bypassCache: Type.Optional(Type.Boolean()),
   },
   ExactObjectOptions,
 )
-export const TabCreateInputSchema = Type.Object(
+const TabCreateInputSchema = Type.Object(
   {
     action: Type.Literal('create'),
     url: Type.Optional(Type.String({ minLength: 1, maxLength: 65536 })),
@@ -137,22 +134,16 @@ export const TabCreateInputSchema = Type.Object(
   },
   ExactObjectOptions,
 )
-export const TabCloseInputSchema = Type.Object(
-  { action: Type.Literal('close') },
-  ExactObjectOptions,
-)
-export const TabNavigateInputSchema = Type.Object(
+const TabCloseInputSchema = Type.Object({ action: Type.Literal('close') }, ExactObjectOptions)
+const TabNavigateInputSchema = Type.Object(
   {
     action: Type.Literal('navigate'),
     url: Type.String({ minLength: 1, maxLength: 65536 }),
   },
   ExactObjectOptions,
 )
-export const TabGoBackInputSchema = Type.Object(
-  { action: Type.Literal('go_back') },
-  ExactObjectOptions,
-)
-export const TabGoForwardInputSchema = Type.Object(
+const TabGoBackInputSchema = Type.Object({ action: Type.Literal('go_back') }, ExactObjectOptions)
+const TabGoForwardInputSchema = Type.Object(
   { action: Type.Literal('go_forward') },
   ExactObjectOptions,
 )
@@ -218,9 +209,9 @@ export const PageSnapshotOutputSchema = Type.Object(
 
 export type PageSnapshotOutput = Static<typeof PageSnapshotOutputSchema>
 
-export const ScreenshotFormatSchema = Type.Union([Type.Literal('png'), Type.Literal('jpeg')])
+const ScreenshotFormatSchema = Type.Union([Type.Literal('png'), Type.Literal('jpeg')])
 
-export const ScreenshotClipSchema = Type.Object(
+const ScreenshotClipSchema = Type.Object(
   {
     x: Type.Number(),
     y: Type.Number(),
@@ -263,13 +254,13 @@ export const PageScreenshotOutputSchema = Type.Object(
 
 export type PageScreenshotOutput = Static<typeof PageScreenshotOutputSchema>
 
-export const MouseButtonSchema = Type.Union([
+const MouseButtonSchema = Type.Union([
   Type.Literal('left'),
   Type.Literal('middle'),
   Type.Literal('right'),
 ])
 
-export const PageClickElementInputSchema = Type.Object(
+const PageClickElementInputSchema = Type.Object(
   {
     action: Type.Literal('click'),
     elementRef: NonEmptyStringSchema,
@@ -278,7 +269,7 @@ export const PageClickElementInputSchema = Type.Object(
   },
   ExactObjectOptions,
 )
-export const PageClickCoordinatesInputSchema = Type.Object(
+const PageClickCoordinatesInputSchema = Type.Object(
   {
     action: Type.Literal('click'),
     screenshotId: NonEmptyStringSchema,
@@ -289,14 +280,14 @@ export const PageClickCoordinatesInputSchema = Type.Object(
   },
   ExactObjectOptions,
 )
-export const PageHoverElementInputSchema = Type.Object(
+const PageHoverElementInputSchema = Type.Object(
   {
     action: Type.Literal('hover'),
     elementRef: NonEmptyStringSchema,
   },
   ExactObjectOptions,
 )
-export const PageHoverCoordinatesInputSchema = Type.Object(
+const PageHoverCoordinatesInputSchema = Type.Object(
   {
     action: Type.Literal('hover'),
     screenshotId: NonEmptyStringSchema,
@@ -305,7 +296,7 @@ export const PageHoverCoordinatesInputSchema = Type.Object(
   },
   ExactObjectOptions,
 )
-export const PageTypeInputSchema = Type.Object(
+const PageTypeInputSchema = Type.Object(
   {
     action: Type.Literal('type'),
     elementRef: NonEmptyStringSchema,
@@ -315,13 +306,13 @@ export const PageTypeInputSchema = Type.Object(
   },
   ExactObjectOptions,
 )
-export const KeyboardModifierSchema = Type.Union([
+const KeyboardModifierSchema = Type.Union([
   Type.Literal('Alt'),
   Type.Literal('Control'),
   Type.Literal('Meta'),
   Type.Literal('Shift'),
 ])
-export const PagePressKeyInputSchema = Type.Object(
+const PagePressKeyInputSchema = Type.Object(
   {
     action: Type.Literal('press_key'),
     key: NonEmptyStringSchema,
@@ -331,7 +322,7 @@ export const PagePressKeyInputSchema = Type.Object(
   },
   ExactObjectOptions,
 )
-export const PageScrollInputSchema = Type.Object(
+const PageScrollInputSchema = Type.Object(
   {
     action: Type.Literal('scroll'),
     elementRef: Type.Optional(NonEmptyStringSchema),
@@ -340,7 +331,7 @@ export const PageScrollInputSchema = Type.Object(
   },
   ExactObjectOptions,
 )
-export const PageSelectInputSchema = Type.Object(
+const PageSelectInputSchema = Type.Object(
   {
     action: Type.Literal('select'),
     elementRef: NonEmptyStringSchema,
@@ -386,7 +377,7 @@ export type PageInteractOutput = Static<typeof PageInteractOutputSchema>
 
 const WaitTimeoutSchema = Type.Optional(Type.Integer({ minimum: 100, maximum: 60000 }))
 
-export const PageWaitTimeInputSchema = Type.Object(
+const PageWaitTimeInputSchema = Type.Object(
   {
     condition: Type.Literal('time'),
     delayMs: Type.Integer({ minimum: 0, maximum: 60000 }),
@@ -394,7 +385,7 @@ export const PageWaitTimeInputSchema = Type.Object(
   },
   ExactObjectOptions,
 )
-export const PageWaitElementInputSchema = Type.Object(
+const PageWaitElementInputSchema = Type.Object(
   {
     condition: Type.Literal('element'),
     elementRef: NonEmptyStringSchema,
@@ -409,7 +400,7 @@ export const PageWaitElementInputSchema = Type.Object(
   },
   ExactObjectOptions,
 )
-export const PageWaitTextInputSchema = Type.Object(
+const PageWaitTextInputSchema = Type.Object(
   {
     condition: Type.Literal('text'),
     text: NonEmptyStringSchema,
@@ -418,7 +409,7 @@ export const PageWaitTextInputSchema = Type.Object(
   },
   ExactObjectOptions,
 )
-export const PageWaitUrlInputSchema = Type.Object(
+const PageWaitUrlInputSchema = Type.Object(
   {
     condition: Type.Literal('url'),
     urlPattern: NonEmptyStringSchema,
@@ -426,7 +417,7 @@ export const PageWaitUrlInputSchema = Type.Object(
   },
   ExactObjectOptions,
 )
-export const PageWaitNetworkIdleInputSchema = Type.Object(
+const PageWaitNetworkIdleInputSchema = Type.Object(
   {
     condition: Type.Literal('network_idle'),
     idleMs: Type.Optional(Type.Integer({ minimum: 100, maximum: 10000 })),
@@ -464,37 +455,25 @@ export const PageWaitOutputSchema = Type.Object(
 
 export type PageWaitOutput = Static<typeof PageWaitOutputSchema>
 
-export const MediaPlayInputSchema = Type.Object(
-  { action: Type.Literal('play') },
-  ExactObjectOptions,
-)
-export const MediaPauseInputSchema = Type.Object(
-  { action: Type.Literal('pause') },
-  ExactObjectOptions,
-)
-export const MediaSeekInputSchema = Type.Object(
+const MediaPlayInputSchema = Type.Object({ action: Type.Literal('play') }, ExactObjectOptions)
+const MediaPauseInputSchema = Type.Object({ action: Type.Literal('pause') }, ExactObjectOptions)
+const MediaSeekInputSchema = Type.Object(
   {
     action: Type.Literal('seek'),
     timeMs: Type.Number({ minimum: 0 }),
   },
   ExactObjectOptions,
 )
-export const MediaSetVolumeInputSchema = Type.Object(
+const MediaSetVolumeInputSchema = Type.Object(
   {
     action: Type.Literal('set_volume'),
     volume: Type.Number({ minimum: 0, maximum: 1 }),
   },
   ExactObjectOptions,
 )
-export const MediaMuteInputSchema = Type.Object(
-  { action: Type.Literal('mute') },
-  ExactObjectOptions,
-)
-export const MediaUnmuteInputSchema = Type.Object(
-  { action: Type.Literal('unmute') },
-  ExactObjectOptions,
-)
-export const MediaSetPlaybackRateInputSchema = Type.Object(
+const MediaMuteInputSchema = Type.Object({ action: Type.Literal('mute') }, ExactObjectOptions)
+const MediaUnmuteInputSchema = Type.Object({ action: Type.Literal('unmute') }, ExactObjectOptions)
+const MediaSetPlaybackRateInputSchema = Type.Object(
   {
     action: Type.Literal('set_playback_rate'),
     playbackRate: Type.Number({ minimum: 0.25, maximum: 4 }),
@@ -515,7 +494,7 @@ export const MediaControlActionSchemas = [
 export const MediaControlInputSchema = Type.Union([...MediaControlActionSchemas])
 export type MediaControlInput = Static<typeof MediaControlInputSchema>
 
-export const MediaStateSchema = Type.Object(
+const MediaStateSchema = Type.Object(
   {
     paused: Type.Boolean(),
     currentTimeMs: Type.Number({ minimum: 0 }),
