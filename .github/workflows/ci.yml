@@ -29,8 +29,6 @@ jobs:
 
       - run: pnpm lint
 
-      # The *-integration.test.ts suites in ai-core skip themselves when no
-      # provider API keys are present, so this stays deterministic on CI.
       - run: pnpm -r test
 
       - run: pnpm build:all
