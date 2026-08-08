@@ -12,21 +12,15 @@ import type {
   StreamEvent,
   ToolCall,
   ToolCallContentPart,
-  ToolCollection,
   ToolError,
   ToolOutcome,
   ToolResolution,
   ToolSpec,
   ToolTerminalOutcome,
 } from '../types'
-import {
-  FinishReason,
-  Role,
-  StreamEventType,
-  normalizeToolRegistry,
-  serializeToolOutcome,
-  toToolSpec,
-} from '../types'
+import { FinishReason, Role, StreamEventType } from '../types'
+import type { ToolCollection } from '../tools'
+import { normalizeToolRegistry, serializeToolOutcome, toToolSpec } from '../tools'
 import type { PipelineStep } from '../pipeline/pipeline'
 import { createPipeline } from '../pipeline/pipeline'
 import type { Transport } from '../transport/transport'

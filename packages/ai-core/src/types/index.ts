@@ -24,7 +24,6 @@ export type {
   CompiledToolInputValidator,
   RegisteredToolBinding,
   ToolCall,
-  ToolCollection,
   ToolEffect,
   ToolError,
   ToolExecutionContext,
@@ -38,26 +37,11 @@ export type {
   ToolOutputPart,
   ToolProvider,
   ToolInputValidationResult,
-  ToolRegistryOptions,
   ToolResolution,
   ToolSchemaCompileContext,
   ToolSchemaCompiler,
   ToolSpec,
   ToolTerminalOutcome,
-} from './tool'
-export { ToolSchemaError } from './tool'
-export {
-  ToolRegistry,
-  createToolRegistry,
-  createToolRegistryFromProviders,
-  defineTool,
-  imageBlock,
-  normalizeToolRegistry,
-  serializeToolOutcome,
-  serializeToolOutput,
-  textBlock,
-  toToolBindingSnapshot,
-  toToolSpec,
 } from './tool'
 
 export { FinishReason, StreamEventType } from './stream'

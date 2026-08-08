@@ -1,5 +1,7 @@
 // Types
 export { ProviderType, Role, FinishReason, StreamEventType } from './types'
+
+// Tools
 export {
   ToolSchemaError,
   ToolRegistry,
@@ -13,7 +15,8 @@ export {
   textBlock,
   toToolBindingSnapshot,
   toToolSpec,
-} from './types'
+} from './tools'
+export type { ToolCollection, ToolRegistryOptions } from './tools'
 export type {
   ContentPart,
   TextContentPart,
@@ -36,7 +39,6 @@ export type {
   CompiledToolInputValidator,
   RegisteredToolBinding,
   ToolCall,
-  ToolCollection,
   ToolEffect,
   ToolError,
   ToolExecutionContext,
@@ -50,7 +52,6 @@ export type {
   ToolOutputPart,
   ToolProvider,
   ToolInputValidationResult,
-  ToolRegistryOptions,
   ToolResolution,
   ToolSchemaCompileContext,
   ToolSchemaCompiler,

@@ -12,7 +12,7 @@ import { runAgentLoop } from '../agent/agent-loop'
 import { systemPrompt } from '../pipeline/steps/system-prompt'
 import { collect } from './helpers'
 import type { Message, StreamEvent, ToolBinding } from '../types'
-import { defineTool } from '../types'
+import { defineTool } from '../tools'
 
 const API_KEY = process.env.OPENAI_API_KEY
 const MODEL = process.env.OPENAI_MODEL || 'gpt-4o-mini'

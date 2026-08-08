@@ -12,7 +12,7 @@ import { runAgentLoop } from '../agent/agent-loop'
 import { systemPrompt } from '../pipeline/steps/system-prompt'
 import { collect } from './helpers'
 import type { Message, StreamEvent, ToolBinding } from '../types'
-import { defineTool } from '../types'
+import { defineTool } from '../tools'
 
 const API_KEY = process.env.ANTHROPIC_API_KEY
 const MODEL = process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-20250514'

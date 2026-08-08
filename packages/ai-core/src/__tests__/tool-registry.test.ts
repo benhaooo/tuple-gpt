@@ -4,7 +4,7 @@ import {
   createToolRegistryFromProviders,
   defineTool,
   serializeToolOutput,
-} from '../types'
+} from '../tools'
 
 function binding(name: string, bindingId = `test:${name}@1`) {
   return defineTool({

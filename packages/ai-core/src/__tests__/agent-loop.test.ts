@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Message, StreamEvent, ToolBinding } from '../types'
-import { defineTool } from '../types'
+import { defineTool } from '../tools'
 import { runAgentLoop } from '../agent/agent-loop'
 import type { Transport } from '../transport'
 
