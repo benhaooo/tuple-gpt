@@ -14,9 +14,6 @@
       :turns="turns"
       :is-streaming="isStreaming"
       :providers="providerStore.providers"
-      @regenerate="chat.regenerateTurn"
-      @delete="handleDeleteTurn"
-      @edit-save="handleSaveUserMessage"
       @edit-resend="handleResendTurn"
       class="flex-1 min-h-0"
     />
@@ -55,14 +52,6 @@ const providerStore = useProviderStore()
 
 // 检测是否有待交互的 tool call
 const { pendingToolCall, hasPendingInteraction } = usePendingToolCall(turns)
-
-async function handleDeleteTurn(turnId: string) {
-  await chat.deleteTurn(turnId)
-}
-
-async function handleSaveUserMessage(payload: { turnId: string; content: string }) {
-  await chat.saveUserMessage(payload.turnId, payload.content)
-}
 
 async function handleResendTurn(payload: { turnId: string; content: string }) {
   await chat.resendTurn(payload.turnId, payload.content)

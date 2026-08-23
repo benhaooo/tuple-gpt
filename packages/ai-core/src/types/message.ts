@@ -19,11 +19,19 @@ export interface ImageContentPart {
   mimeType?: string
 }
 
-export type ToolCallStatus = 'pending' | 'awaiting' | 'resolved' | 'cancelled'
+import type { JsonObject, ToolError, ToolInteraction, ToolOutput, ToolResolution } from './tool'
+
+export type ToolCallStatus =
+  | 'pending'
+  | 'running'
+  | 'awaiting'
+  | 'resolved'
+  | 'failed'
+  | 'cancelled'
 
 /**
  * A tool call produced by the assistant. The result is co-located here once
- * the tool runs (or a Resolution is applied). Wire formats that demand a
+ * the tool runs (or a ToolResolution is applied). Wire formats that demand a
  * separate "tool" role message synthesize one in the transport layer.
  */
 export interface ToolCallContentPart {
@@ -32,16 +40,35 @@ export interface ToolCallContentPart {
     id: string
     name: string
     arguments: string
+    /** Stable runtime binding identity, filled by the agent loop. */
+    bindingId?: string
   }
   /**
    * Lifecycle status of this tool call. Not sent to LLM providers — used by
    * the runtime/UI to track in-flight, awaiting input, completed, cancelled.
    */
   status?: ToolCallStatus
-  /** Tool output. Undefined while pending/awaiting; set once resolved. */
+  /** Binding version selected when the call was created. */
+  bindingVersion?: number
+  /**
+   * Strictly validated arguments. Once present, retries/resumes must execute
+   * this value instead of reparsing the provider's argument string.
+   */
+  parsedInput?: JsonObject
+  /** Structured output. Undefined while pending/awaiting/failed. */
+  output?: ToolOutput
+  /** Structured executor/validation error. */
+  error?: ToolError
+  /** Provider-wire serialization of output/error. */
   result?: string
   /** True when the tool surfaced a failure rather than a value. */
   isError?: boolean
+  /** Persistable interaction requested by the executor. */
+  interaction?: ToolInteraction
+  /** Resolution applied to the latest interaction, when applicable. */
+  resolution?: ToolResolution
+  /** Number of executor attempts, persisted across interaction resumes. */
+  attempt?: number
 }
 
 export type NativeToolKind =

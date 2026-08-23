@@ -6,9 +6,18 @@ import type {
   MessageContent,
   MessageStatus,
   MessageAttachment,
+  AgentResource,
+  AgentRunConfig,
   TurnStatus,
 } from './types'
-import type { ToolCallStatus } from '@tuple-gpt/ai-core'
+import type {
+  ToolCallContentPart,
+  ToolCallStatus,
+  ToolError,
+  ToolInteraction,
+  ToolOutput,
+  ToolResolution,
+} from '@tuple-gpt/ai-core'
 
 export interface IdTimeOptions {
   id?: string
@@ -25,10 +34,10 @@ export type MessageInput = Omit<ChatMessage, 'id' | 'createdAt' | 'updatedAt'> &
   Partial<Pick<ChatMessage, 'id' | 'createdAt' | 'updatedAt'>>
 
 export interface CreateTurnInput extends IdTimeOptions {
-  providerId: string
-  model: string
+  runConfig: AgentRunConfig
   content: string
   attachments?: MessageAttachment[]
+  resources?: AgentResource[]
 }
 
 export interface ConversationListResult {
@@ -85,6 +94,7 @@ export function createTurn(input: CreateTurnInput): { turn: ChatTurn; userMessag
       content: createTextContent(input.content),
       status: 'done',
       attachments: input.attachments?.length ? input.attachments : undefined,
+      resources: input.resources?.length ? input.resources : undefined,
     },
     input,
   )
@@ -94,8 +104,10 @@ export function createTurn(input: CreateTurnInput): { turn: ChatTurn; userMessag
     turn: {
       id: resolveId(input),
       status: 'running',
-      providerId: input.providerId,
-      model: input.model,
+      providerId: input.runConfig.providerId,
+      model: input.runConfig.model,
+      runConfig: input.runConfig,
+      interactionResolutions: [],
       messages: [userMessage],
       startedAt,
     },
@@ -269,7 +281,7 @@ export function updateTurnStatus(
     turn => ({
       ...turn,
       status,
-      endedAt: status === 'running' ? undefined : timestamp,
+      endedAt: status === 'running' || status === 'waiting_for_interaction' ? undefined : timestamp,
       error,
     }),
     timestamp,
@@ -358,12 +370,75 @@ export function updateToolCallStatus(
   )
 }
 
+/** Replace a tool call with the complete durable state emitted by ai-core. */
+export function updateToolCallState(
+  conversations: Conversation[],
+  conversationId: string,
+  turnId: string,
+  toolCallId: string,
+  state: ToolCallContentPart,
+  options?: Pick<IdTimeOptions, 'timestamp' | 'now'>,
+): Conversation[] {
+  const timestamp = resolveTimestamp(options)
+  return mapTurn(
+    conversations,
+    conversationId,
+    turnId,
+    turn => ({
+      ...turn,
+      messages: turn.messages.map(message => {
+        if (message.role !== 'assistant') return message
+        let touched = false
+        const nextContent = message.content.map(part => {
+          if (part.type !== 'tool_call' || part.toolCall.id !== toolCallId) return part
+          touched = true
+          return structuredClone(state)
+        })
+        return touched ? { ...message, content: nextContent, updatedAt: timestamp } : message
+      }),
+    }),
+    timestamp,
+  )
+}
+
+export function updateToolCallResolution(
+  conversations: Conversation[],
+  conversationId: string,
+  turnId: string,
+  toolCallId: string,
+  resolution: ToolResolution,
+  options?: Pick<IdTimeOptions, 'timestamp' | 'now'>,
+): Conversation[] {
+  const timestamp = resolveTimestamp(options)
+  return mapTurn(
+    conversations,
+    conversationId,
+    turnId,
+    turn => ({
+      ...turn,
+      messages: turn.messages.map(message => {
+        if (message.role !== 'assistant') return message
+        let touched = false
+        const nextContent = message.content.map(part => {
+          if (part.type !== 'tool_call' || part.toolCall.id !== toolCallId) return part
+          touched = true
+          return { ...part, resolution: structuredClone(resolution) }
+        })
+        return touched ? { ...message, content: nextContent, updatedAt: timestamp } : message
+      }),
+    }),
+    timestamp,
+  )
+}
+
 export function updateToolCallResult(
   conversations: Conversation[],
   conversationId: string,
   turnId: string,
   toolCallId: string,
   result: string,
+  output?: ToolOutput,
+  error?: ToolError,
   isError?: boolean,
   options?: Pick<IdTimeOptions, 'timestamp' | 'now'>,
 ): Conversation[] {
@@ -383,8 +458,40 @@ export function updateToolCallResult(
           return {
             ...part,
             result,
-            ...(isError ? { isError: true } : {}),
+            output: output ? structuredClone(output) : undefined,
+            error: error ? structuredClone(error) : undefined,
+            isError: isError ? true : undefined,
           }
+        })
+        return touched ? { ...message, content: nextContent, updatedAt: timestamp } : message
+      }),
+    }),
+    timestamp,
+  )
+}
+
+export function updateToolCallInteraction(
+  conversations: Conversation[],
+  conversationId: string,
+  turnId: string,
+  toolCallId: string,
+  interaction: ToolInteraction,
+  options?: Pick<IdTimeOptions, 'timestamp' | 'now'>,
+): Conversation[] {
+  const timestamp = resolveTimestamp(options)
+  return mapTurn(
+    conversations,
+    conversationId,
+    turnId,
+    turn => ({
+      ...turn,
+      messages: turn.messages.map(message => {
+        if (message.role !== 'assistant') return message
+        let touched = false
+        const nextContent = message.content.map(part => {
+          if (part.type !== 'tool_call' || part.toolCall.id !== toolCallId) return part
+          touched = true
+          return { ...part, interaction: structuredClone(interaction) }
         })
         return touched ? { ...message, content: nextContent, updatedAt: timestamp } : message
       }),
@@ -411,7 +518,13 @@ export function cancelOpenToolCalls(
         let touched = false
         const nextContent = message.content.map(part => {
           if (part.type !== 'tool_call') return part
-          if (part.status === 'resolved' || part.status === 'cancelled') return part
+          if (
+            part.status === 'resolved' ||
+            part.status === 'failed' ||
+            part.status === 'cancelled'
+          ) {
+            return part
+          }
           touched = true
           return { ...part, status: 'cancelled' as ToolCallStatus }
         })

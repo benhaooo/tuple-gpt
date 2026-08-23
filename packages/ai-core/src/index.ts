@@ -1,6 +1,22 @@
 // Types
 export { ProviderType, Role, FinishReason, StreamEventType } from './types'
-export { defineTool, toToolDefinition } from './types'
+
+// Tools
+export {
+  ToolSchemaError,
+  ToolRegistry,
+  createToolRegistry,
+  createToolRegistryFromProviders,
+  defineTool,
+  imageBlock,
+  normalizeToolRegistry,
+  serializeToolOutcome,
+  serializeToolOutput,
+  textBlock,
+  toToolBindingSnapshot,
+  toToolSpec,
+} from './tools'
+export type { ToolCollection } from './tools'
 export type {
   ContentPart,
   TextContentPart,
@@ -15,13 +31,30 @@ export type {
   ReasoningContentPart,
   ReasoningStatus,
   Message,
-  ToolDefinition,
+  JsonObject,
+  JsonPrimitive,
+  JsonValue,
+  ToolBinding,
+  ToolBindingSnapshot,
+  CompiledToolInputValidator,
+  RegisteredToolBinding,
   ToolCall,
-  ToolResult,
+  ToolEffect,
+  ToolError,
   ToolExecutionContext,
-  ToolExecution,
-  Tool,
-  Resolution,
+  ToolExecutionResult,
+  ToolExecutor,
+  ToolApprovalGate,
+  ToolInteraction,
+  ToolInteractionRequest,
+  ToolOutcome,
+  ToolOutput,
+  ToolOutputPart,
+  ToolProvider,
+  ToolInputValidationResult,
+  ToolResolution,
+  ToolSpec,
+  ToolTerminalOutcome,
   Usage,
   StreamEvent,
   ProviderConfig,
@@ -44,7 +77,7 @@ export { createGeminiInteractionsTransport } from './transport'
 export { parseSSE, type SSEEvent } from './transport'
 
 // Agent
-export { runAgentLoop, type AgentLoopOptions } from './agent'
+export { collectPendingToolCalls, runAgentLoop, type AgentLoopOptions } from './agent'
 
 // Client
 export { chat } from './client'

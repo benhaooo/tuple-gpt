@@ -10,6 +10,9 @@ import {
   updateMessageContent,
   updateMessageStatus,
   updateToolCallResult,
+  updateToolCallResolution,
+  updateToolCallState,
+  updateToolCallInteraction,
   updateToolCallStatus,
   updateTurnStatus,
   upsertConversation,
@@ -20,28 +23,55 @@ import {
   prepareSaveUserMessage,
   prepareSendMessage,
 } from './flow'
-import { streamAssistantReply, type ChatRuntimeEvent } from './runtime'
-import type { Conversation, MessageAttachment } from './types'
-import type { Resolution } from '@tuple-gpt/ai-core'
+import { streamAssistantReply, type ChatRuntimeEvent } from './reply-stream'
+import type {
+  AgentResource,
+  AgentRunConfig,
+  Conversation,
+  MessageAttachment,
+  ModelSelection,
+} from './types'
+import {
+  ToolRegistry,
+  defineTool,
+  type ToolBinding,
+  type ToolError,
+  type ToolOutput,
+  type ToolResolution,
+} from '@tuple-gpt/ai-core'
 import {
   cloneStorageSnapshot,
   normalizeStorageSnapshot,
-  type ActiveChatRequestConfig,
   type ChatSnapshot,
   type ChatSnapshotListener,
   type ChatStorage,
   type ChatStorageSnapshot,
+  type ModelCapabilitiesResolver,
+  type ProviderResolver,
+  type ToolRegistryResolver,
+  type PromptProvider,
 } from './ports'
 
 export interface ChatRuntimeOptions {
   storage: ChatStorage
+  providerResolver: ProviderResolver
+  toolRegistry: ToolRegistryResolver
+  modelCapabilitiesResolver?: ModelCapabilitiesResolver
+  promptProvider: PromptProvider
 }
 
 export interface SendMessageInput {
   content: string
-  config: ActiveChatRequestConfig
+  modelSelection: ModelSelection
+  maxSteps?: number
   attachments?: MessageAttachment[]
+  resources?: AgentResource[]
 }
+
+export type InteractionResolutionInput =
+  | { type: 'approve' }
+  | { type: 'deny'; error?: ToolError }
+  | { type: 'output'; output: ToolOutput }
 
 export interface ChatRuntime {
   hydrate(): Promise<void>
@@ -50,17 +80,10 @@ export interface ChatRuntime {
   subscribe(listener: ChatSnapshotListener): () => void
   sendMessage(input: SendMessageInput): Promise<void>
   stopStreaming(turnId?: string): void
-  /**
-   * Resolve one suspended tool call. The runtime buffers resolutions per
-   * turn and only re-launches the agent loop once every awaiting tool call
-   * in the turn has a resolution. ai-core's resume phase then applies them
-   * in order, re-running execute() on 'approve' and writing tool_result
-   * messages on 'result' / 'deny'.
-   */
-  resolveToolCall(
+  resolveInteraction(
     turnId: string,
-    resolution: Resolution,
-    config: ActiveChatRequestConfig,
+    interactionId: string,
+    resolution: InteractionResolutionInput,
   ): Promise<void>
   newConversation(): Promise<Conversation | null>
   setActiveConversation(id: string): Promise<void>
@@ -68,9 +91,9 @@ export interface ChatRuntime {
   renameConversation(id: string, title: string): Promise<void>
   deleteTurn(turnId: string): Promise<void>
   saveUserMessage(turnId: string, content: string): Promise<void>
-  resendTurn(turnId: string, content: string, config: ActiveChatRequestConfig): Promise<void>
-  regenerateTurn(turnId: string, config: ActiveChatRequestConfig): Promise<void>
-  retryLastTurn(config: ActiveChatRequestConfig): Promise<void>
+  resendTurn(turnId: string, content: string): Promise<void>
+  regenerateTurn(turnId: string, options?: { modelSelection?: ModelSelection }): Promise<void>
+  retryLastTurn(): Promise<void>
   clearAll(): Promise<void>
 }
 
@@ -104,7 +127,7 @@ function toStorageSnapshot(state: ChatRuntimeState): ChatStorageSnapshot {
 }
 
 export function createChatRuntime(options: ChatRuntimeOptions): ChatRuntime {
-  const { storage } = options
+  const { storage, providerResolver, toolRegistry } = options
   const listeners = new Set<ChatSnapshotListener>()
   let state: ChatRuntimeState = {
     conversations: [],
@@ -116,12 +139,6 @@ export function createChatRuntime(options: ChatRuntimeOptions): ChatRuntime {
   let unsubscribeStorage: (() => void) | null = null
   let persistPromise = Promise.resolve()
   const abortControllers = new Map<string, AbortController>()
-  /**
-   * Buffer of resolutions submitted while a turn still has other awaiting
-   * tool calls. Drained and forwarded to ai-core's resume phase once every
-   * awaiting call in the turn has been resolved.
-   */
-  const pendingResolutions = new Map<string, Resolution[]>()
 
   function emit() {
     const snapshot = toSnapshot(state)
@@ -163,9 +180,23 @@ export function createChatRuntime(options: ChatRuntimeOptions): ChatRuntime {
     hydratePromise = (async () => {
       try {
         const persisted = normalizeStorageSnapshot(await storage.load())
+        const interruptedAt = new Date().toISOString()
+        const conversations = persisted.conversations.map(conversation => ({
+          ...conversation,
+          turns: conversation.turns.map(turn =>
+            turn.status === 'running'
+              ? {
+                  ...turn,
+                  status: 'interrupted' as const,
+                  endedAt: interruptedAt,
+                  error: 'The previous agent run was interrupted before it completed.',
+                }
+              : turn,
+          ),
+        }))
         state = {
           ...state,
-          conversations: persisted.conversations,
+          conversations,
           activeConversationId: persisted.activeConversationId,
           isReady: true,
         }
@@ -192,6 +223,79 @@ export function createChatRuntime(options: ChatRuntimeOptions): ChatRuntime {
     if (!state.isReady) {
       await hydrate()
     }
+  }
+
+  async function createRunConfig(
+    selection: ModelSelection,
+    resources: AgentResource[],
+    maxSteps = 10,
+  ): Promise<AgentRunConfig> {
+    const provider = await providerResolver(selection.providerId)
+    if (!provider) throw new Error(`Provider "${selection.providerId}" is unavailable`)
+    const modelCapabilities = options.modelCapabilitiesResolver
+      ? await options.modelCapabilitiesResolver(selection.providerId, selection.model)
+      : { inputModalities: ['text'] as const }
+    const prompt = await options.promptProvider()
+    return {
+      providerId: selection.providerId,
+      model: selection.model,
+      modelCapabilities: {
+        inputModalities: [...modelCapabilities.inputModalities],
+      },
+      maxSteps,
+      tools: (await toolRegistry()).snapshot(),
+      resources: structuredClone(resources),
+      promptVersion: prompt?.version ?? 'default-v1',
+    }
+  }
+
+  async function resolveToolsForRun(runConfig: AgentRunConfig): Promise<ToolRegistry> {
+    const activeRegistry = await toolRegistry()
+    const bindings: ToolBinding[] = runConfig.tools.map(snapshot => {
+      const active = activeRegistry.getByBindingId(snapshot.bindingId)
+      const matching =
+        active && active.providerId === snapshot.providerId && active.version === snapshot.version
+          ? active
+          : undefined
+
+      // The executor and the schema must come from the same place. A
+      // Zod-authored tool validates against Zod, so replaying it against the
+      // snapshot's JSON Schema projection would hand `execute` a value its
+      // static type does not describe. Same providerId and version means the
+      // same schema by contract, so the live Zod schema is recovered alongside
+      // the executor. The snapshot's JSON Schema is the fallback for a tool that
+      // is genuinely gone, and for MCP tools, which have no Zod schema at all.
+      //
+      // The cast only claims "JSON Schema" at the type level to keep the erased
+      // executor assignable; `defineTool` still detects a Zod schema at runtime
+      // and builds the lazy projection and Zod validator from it.
+      const inputSchema = (matching?.zodSchema ?? snapshot.spec.inputSchema) as Record<
+        string,
+        unknown
+      >
+
+      return defineTool({
+        bindingId: snapshot.bindingId,
+        providerId: snapshot.providerId,
+        version: snapshot.version,
+        effect: snapshot.effect,
+        parallelSafe: snapshot.parallelSafe,
+        name: snapshot.spec.name,
+        description: snapshot.spec.description,
+        inputSchema,
+        execute:
+          matching?.execute ??
+          (async () => ({
+            type: 'failed',
+            error: {
+              code: 'TOOL_UNAVAILABLE',
+              message: `Tool binding "${snapshot.bindingId}" is unavailable`,
+              retryable: true,
+            },
+          })),
+      })
+    })
+    return new ToolRegistry(bindings)
   }
 
   function isTurnRunning(turnId: string | null | undefined) {
@@ -308,6 +412,17 @@ export function createChatRuntime(options: ChatRuntimeOptions): ChatRuntime {
             event.status,
           ),
         }
+      case 'tool_call_state':
+        return {
+          ...state,
+          conversations: updateToolCallState(
+            state.conversations,
+            event.conversationId,
+            event.turnId,
+            event.toolCallId,
+            event.state,
+          ),
+        }
       case 'tool_call_result':
         return {
           ...state,
@@ -317,11 +432,32 @@ export function createChatRuntime(options: ChatRuntimeOptions): ChatRuntime {
             event.turnId,
             event.toolCallId,
             event.result,
+            event.output,
+            event.error,
             event.isError,
           ),
         }
+      case 'tool_call_interaction':
+        return {
+          ...state,
+          conversations: updateToolCallInteraction(
+            state.conversations,
+            event.conversationId,
+            event.turnId,
+            event.toolCallId,
+            event.interaction,
+          ),
+        }
       case 'turn_paused':
-        return state
+        return {
+          ...state,
+          conversations: updateTurnStatus(
+            state.conversations,
+            event.conversationId,
+            event.turnId,
+            'waiting_for_interaction',
+          ),
+        }
       case 'turn_done':
         return {
           ...state,
@@ -329,7 +465,7 @@ export function createChatRuntime(options: ChatRuntimeOptions): ChatRuntime {
             state.conversations,
             event.conversationId,
             event.turnId,
-            'done',
+            'completed',
           ),
         }
       case 'turn_error':
@@ -339,7 +475,7 @@ export function createChatRuntime(options: ChatRuntimeOptions): ChatRuntime {
             cancelOpenToolCalls(state.conversations, event.conversationId, event.turnId),
             event.conversationId,
             event.turnId,
-            'error',
+            'failed',
             event.error,
           ),
         }
@@ -350,7 +486,7 @@ export function createChatRuntime(options: ChatRuntimeOptions): ChatRuntime {
             cancelOpenToolCalls(state.conversations, event.conversationId, event.turnId),
             event.conversationId,
             event.turnId,
-            'aborted',
+            'cancelled',
           ),
         }
     }
@@ -360,25 +496,49 @@ export function createChatRuntime(options: ChatRuntimeOptions): ChatRuntime {
     conversationId: string,
     turnId: string,
     history: SendMessageHistory,
-    config: ActiveChatRequestConfig,
-    resolutions?: Resolution[],
+    runConfig: AgentRunConfig,
+    resolutions?: ToolResolution[],
   ) {
     if (isTurnRunning(turnId)) return
 
+    const provider = await providerResolver(runConfig.providerId)
+    if (!provider) {
+      await setState({
+        ...state,
+        conversations: updateTurnStatus(
+          state.conversations,
+          conversationId,
+          turnId,
+          'failed',
+          `Provider "${runConfig.providerId}" is unavailable`,
+        ),
+      })
+      return
+    }
+
     const abortController = new AbortController()
     abortControllers.set(turnId, abortController)
-    await setState(addRunningTurn(turnId), false)
+    await setState({
+      ...addRunningTurn(turnId),
+      conversations: updateTurnStatus(state.conversations, conversationId, turnId, 'running'),
+    })
 
     try {
+      const prompt = await options.promptProvider(runConfig.promptVersion)
+      if (!prompt || prompt.version !== runConfig.promptVersion) {
+        throw new Error(`System prompt version "${runConfig.promptVersion}" is unavailable`)
+      }
       for await (const event of streamAssistantReply({
         conversationId,
         turnId,
         history: history.messages,
-        provider: config.provider,
-        model: config.model,
-        tools: config.tools,
+        provider,
+        model: runConfig.model,
+        tools: await resolveToolsForRun(runConfig),
         resolutions,
-        maxTurns: config.maxTurns,
+        maxTurns: runConfig.maxSteps,
+        systemPrompt: prompt.text,
+        modelCapabilities: runConfig.modelCapabilities,
         signal: abortController.signal,
       })) {
         await setState(applyRuntimeEvent(event))
@@ -399,7 +559,6 @@ export function createChatRuntime(options: ChatRuntimeOptions): ChatRuntime {
         abortController.abort()
       }
       abortControllers.clear()
-      pendingResolutions.clear()
       unsubscribeStorage?.()
       unsubscribeStorage = null
       listeners.clear()
@@ -425,12 +584,14 @@ export function createChatRuntime(options: ChatRuntimeOptions): ChatRuntime {
       if (isConversationRunning(activeConversation)) return
 
       const attachments = input.attachments ?? []
+      const resources = input.resources ?? []
+      const runConfig = await createRunConfig(input.modelSelection, resources, input.maxSteps)
       const prepared = prepareSendMessage({
         activeConversation,
-        providerId: input.config.provider.id,
-        model: input.config.model,
+        runConfig,
         content: input.content,
         attachments: attachments.length > 0 ? attachments : undefined,
+        resources: resources.length > 0 ? resources : undefined,
       })
 
       await replaceConversation(prepared.conversation)
@@ -438,7 +599,7 @@ export function createChatRuntime(options: ChatRuntimeOptions): ChatRuntime {
         prepared.conversation.id,
         prepared.turn.id,
         { messages: prepared.requestHistory },
-        input.config,
+        runConfig,
       )
     },
 
@@ -468,7 +629,6 @@ export function createChatRuntime(options: ChatRuntimeOptions): ChatRuntime {
       for (const turn of conversation?.turns ?? []) {
         abortControllers.get(turn.id)?.abort()
         abortControllers.delete(turn.id)
-        pendingResolutions.delete(turn.id)
       }
 
       const result = deleteConversationFromList(state.conversations, state.activeConversationId, id)
@@ -497,7 +657,6 @@ export function createChatRuntime(options: ChatRuntimeOptions): ChatRuntime {
 
       abortControllers.get(turnId)?.abort()
       abortControllers.delete(turnId)
-      pendingResolutions.delete(turnId)
 
       await setState({
         ...state,
@@ -517,7 +676,7 @@ export function createChatRuntime(options: ChatRuntimeOptions): ChatRuntime {
       }
     },
 
-    async resendTurn(turnId, content, config) {
+    async resendTurn(turnId, content) {
       await ensureReady()
       const target = getActiveConversationTurn(turnId)
       if (!target || isTurnRunning(turnId)) return
@@ -530,11 +689,11 @@ export function createChatRuntime(options: ChatRuntimeOptions): ChatRuntime {
         prepared.conversation.id,
         prepared.turn.id,
         { messages: prepared.requestHistory },
-        config,
+        prepared.turn.runConfig,
       )
     },
 
-    async regenerateTurn(turnId, config) {
+    async regenerateTurn(turnId, regenerateOptions) {
       await ensureReady()
       const target = getActiveConversationTurn(turnId)
       if (!target || isTurnRunning(turnId)) return
@@ -542,16 +701,27 @@ export function createChatRuntime(options: ChatRuntimeOptions): ChatRuntime {
       const prepared = prepareRegenerateTurn(target.conversation, turnId)
       if (!prepared) return
 
+      if (regenerateOptions?.modelSelection) {
+        const nextRunConfig = await createRunConfig(
+          regenerateOptions.modelSelection,
+          prepared.turn.runConfig.resources,
+          prepared.turn.runConfig.maxSteps,
+        )
+        prepared.turn.runConfig = nextRunConfig
+        prepared.turn.providerId = nextRunConfig.providerId
+        prepared.turn.model = nextRunConfig.model
+      }
+
       await replaceConversation(prepared.conversation)
       await runTurnReply(
         prepared.conversation.id,
         prepared.turn.id,
         { messages: prepared.requestHistory },
-        config,
+        prepared.turn.runConfig,
       )
     },
 
-    async retryLastTurn(config) {
+    async retryLastTurn() {
       await ensureReady()
       const conversation = getActiveConversation(state.conversations, state.activeConversationId)
       if (!conversation || isConversationRunning(conversation)) return
@@ -567,7 +737,7 @@ export function createChatRuntime(options: ChatRuntimeOptions): ChatRuntime {
         prepared.conversation.id,
         prepared.turn.id,
         { messages: prepared.requestHistory },
-        config,
+        prepared.turn.runConfig,
       )
     },
 
@@ -577,7 +747,6 @@ export function createChatRuntime(options: ChatRuntimeOptions): ChatRuntime {
         abortController.abort()
       }
       abortControllers.clear()
-      pendingResolutions.clear()
 
       await setState({
         ...state,
@@ -587,59 +756,103 @@ export function createChatRuntime(options: ChatRuntimeOptions): ChatRuntime {
       })
     },
 
-    async resolveToolCall(turnId, resolution, config) {
+    async resolveInteraction(turnId, interactionId, resolutionInput) {
       await ensureReady()
       const target = getActiveConversationTurn(turnId)
       if (!target) return
       if (isTurnRunning(turnId)) return
 
-      // Only awaiting tool calls accept resolutions.
-      const targetCall = findToolCall(target.turn, resolution.toolCallId)
-      if (targetCall?.status !== 'awaiting') return
+      const pending = findToolCallByInteraction(target.turn, interactionId)
+      if (!pending || pending.status !== 'awaiting') return
 
-      const conversationId = target.conversation.id
-
-      // Buffer this resolution. ai-core's resume phase will produce the
-      // tool_result message and emit the matching status events.
-      const buffered = pendingResolutions.get(turnId) ?? []
-      buffered.push(resolution)
-      pendingResolutions.set(turnId, buffered)
-
-      // If the turn still has other awaiting calls, wait for them too.
-      const otherAwaitingExists = target.turn.messages.some(message => {
-        if (message.role !== 'assistant') return false
-        return message.content.some(part => {
-          if (part.type !== 'tool_call') return false
-          if (part.status !== 'awaiting') return false
-          return !buffered.some(r => r.toolCallId === part.toolCall.id)
-        })
-      })
-      if (otherAwaitingExists) return
-
-      pendingResolutions.delete(turnId)
-
-      await runTurnReply(
-        conversationId,
+      const resolution: ToolResolution = {
+        toolCallId: pending.toolCall.id,
+        interactionId,
+        ...resolutionInput,
+      }
+      const submittedAt = new Date().toISOString()
+      const updatedConversation: Conversation = {
+        ...target.conversation,
+        updatedAt: submittedAt,
+        turns: target.conversation.turns.map(turn =>
+          turn.id === turnId
+            ? {
+                ...turn,
+                interactionResolutions: [
+                  ...turn.interactionResolutions.filter(
+                    item => item.interactionId !== interactionId,
+                  ),
+                  {
+                    interactionId,
+                    toolCallId: pending.toolCall.id,
+                    resolution,
+                    submittedAt,
+                  },
+                ],
+              }
+            : turn,
+        ),
+      }
+      const conversationsWithResolution = updateToolCallResolution(
+        [updatedConversation],
+        updatedConversation.id,
         turnId,
-        { messages: flattenConversationMessages(target.conversation) },
-        config,
-        buffered,
+        pending.toolCall.id,
+        resolution,
+        { timestamp: submittedAt },
+      )
+      await replaceConversation(conversationsWithResolution[0] ?? updatedConversation)
+
+      const refreshed = getActiveConversationTurn(turnId)
+      if (!refreshed) return
+      const awaiting = listAwaitingToolCalls(refreshed.turn)
+      const resolvedIds = new Set(
+        refreshed.turn.interactionResolutions.map(item => item.interactionId),
+      )
+      if (
+        awaiting.some(
+          part =>
+            !part.interaction?.interactionId || !resolvedIds.has(part.interaction.interactionId),
+        )
+      ) {
+        return
+      }
+
+      const resolutions = awaiting.flatMap(part => {
+        const item = refreshed.turn.interactionResolutions.find(
+          candidate => candidate.interactionId === part.interaction?.interactionId,
+        )
+        return item ? [item.resolution] : []
+      })
+      await runTurnReply(
+        refreshed.conversation.id,
+        turnId,
+        { messages: flattenConversationMessages(refreshed.conversation) },
+        refreshed.turn.runConfig,
+        resolutions,
       )
     },
   }
 }
 
-function findToolCall(
-  turn: { messages: Conversation['turns'][number]['messages'] },
-  toolCallId: string,
-) {
+function listAwaitingToolCalls(turn: Conversation['turns'][number]) {
+  const calls = [] as Array<
+    Extract<
+      Conversation['turns'][number]['messages'][number]['content'][number],
+      { type: 'tool_call' }
+    >
+  >
   for (const message of turn.messages) {
     if (message.role !== 'assistant') continue
     for (const part of message.content) {
-      if (part.type === 'tool_call' && part.toolCall.id === toolCallId) return part
+      if (part.type === 'tool_call' && part.status === 'awaiting') calls.push(part)
     }
   }
-  return undefined
+  return calls
+}
+
+function findToolCallByInteraction(turn: Conversation['turns'][number], interactionId: string) {
+  return listAwaitingToolCalls(turn).find(part => part.interaction?.interactionId === interactionId)
 }
 
 interface SendMessageHistory {

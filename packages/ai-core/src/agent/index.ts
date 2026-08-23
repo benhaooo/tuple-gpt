@@ -1,1 +1,1 @@
-export { runAgentLoop, type AgentLoopOptions } from './agent-loop'
+export { collectPendingToolCalls, runAgentLoop, type AgentLoopOptions } from './agent-loop'

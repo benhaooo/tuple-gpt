@@ -1,7 +1,7 @@
-import { computed } from 'vue'
-import type { Tool } from '@tuple-gpt/ai-core'
-import { builtinTools } from '@tuple-gpt/chat-core'
+import { createToolRegistryFromProviders, type ToolRegistry } from '@tuple-gpt/ai-core'
+import { builtinToolProvider } from '@tuple-gpt/chat-core'
 import { useMcpStore } from '#stores/mcp'
+import { usePlatform } from './usePlatform'
 
 /**
  * Vue components used to resolve interactive tool calls. The agent loop
@@ -14,13 +14,24 @@ const interactiveComponentByTool: Record<string, string> = {
 
 export function useToolRegistry() {
   const mcpStore = useMcpStore()
+  const platform = usePlatform()
 
-  const activeTools = computed<Tool[]>(() => [...builtinTools, ...mcpStore.allTools])
-  const hasTools = computed(() => activeTools.value.length > 0)
+  /**
+   * Every tool source is a `ToolProvider`, so registration, `providerId`
+   * agreement and duplicate-name rejection all happen inside
+   * `createToolRegistryFromProviders` rather than being re-implemented here.
+   */
+  function createRegistry(): Promise<ToolRegistry> {
+    return createToolRegistryFromProviders([
+      builtinToolProvider,
+      ...platform.toolProviders,
+      ...mcpStore.toolProviders,
+    ])
+  }
 
   function getInteractiveComponent(toolName: string): string | undefined {
     return interactiveComponentByTool[toolName]
   }
 
-  return { activeTools, hasTools, getInteractiveComponent }
+  return { createRegistry, getInteractiveComponent }
 }

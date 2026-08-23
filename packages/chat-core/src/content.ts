@@ -124,7 +124,7 @@ export function cloneContentPart(part: MessageContent): MessageContent {
 
   if (part.type === 'tool_call') {
     return {
-      ...part,
+      ...structuredClone(part),
       toolCall: { ...part.toolCall },
     }
   }

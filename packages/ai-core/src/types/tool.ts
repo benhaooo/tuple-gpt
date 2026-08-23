@@ -1,78 +1,148 @@
-export interface ToolDefinition {
+import type * as z from 'zod'
+
+export type JsonPrimitive = string | number | boolean | null
+export type JsonValue = JsonPrimitive | JsonObject | JsonValue[]
+export interface JsonObject {
+  [key: string]: JsonValue
+}
+
+export type ToolEffect = 'read' | 'write' | 'external'
+
+/**
+ * Serializable model-facing description of a tool.
+ *
+ * `inputSchema` is always JSON Schema, never a Zod object: it is what providers
+ * receive and what `ToolBindingSnapshot` persists. For Zod-authored tools it is
+ * a lazily converted, memoized getter, so reading it is what triggers the
+ * conversion.
+ */
+export interface ToolSpec {
   name: string
   description: string
-  /** JSON Schema for the tool's parameters */
-  parameters: Record<string, unknown>
+  inputSchema: Record<string, unknown>
+}
+
+/** Serializable identity and scheduling metadata captured for a run. */
+export interface ToolBindingSnapshot {
+  bindingId: string
+  providerId: string
+  version: number
+  effect: ToolEffect
+  parallelSafe: boolean
+  spec: ToolSpec
+}
+
+export interface ToolProvider {
+  id: string
+  getTools(): readonly ToolBinding[] | Promise<readonly ToolBinding[]>
 }
 
 export interface ToolCall {
   id: string
   name: string
   arguments: string
+  bindingId?: string
 }
 
-export interface ToolResult {
-  toolCallId: string
-  result: string
-  isError?: boolean
+export type ToolOutputPart =
+  | { type: 'text'; text: string }
+  | { type: 'image'; mimeType: string; data: string; uri?: string }
+
+export interface ToolOutput {
+  parts: ToolOutputPart[]
 }
+
+export interface ToolError {
+  code: string
+  message: string
+  retryable?: boolean
+  details?: JsonValue
+}
+
+export interface ToolInteraction {
+  interactionId: string
+  kind: string
+  message?: string
+  payload?: JsonValue
+}
+
+export type ToolTerminalOutcome =
+  | { type: 'completed'; output: ToolOutput }
+  | { type: 'failed'; error: ToolError }
+
+export type ToolOutcome =
+  | ToolTerminalOutcome
+  | { type: 'interaction'; interaction: ToolInteraction }
+
+/** An interaction a tool asks for before the agent loop has assigned it an id. */
+export type ToolInteractionRequest = Omit<ToolInteraction, 'interactionId'> & {
+  interactionId?: string
+}
+
+export type ToolExecutionResult =
+  | ToolTerminalOutcome
+  | { type: 'interaction'; interaction: ToolInteractionRequest }
+
+export type ToolResolution =
+  | { toolCallId: string; interactionId: string; type: 'output'; output: ToolOutput }
+  | { toolCallId: string; interactionId: string; type: 'deny'; error?: ToolError }
+  | { toolCallId: string; interactionId: string; type: 'approve' }
 
 export interface ToolExecutionContext {
   toolCallId: string
+  bindingId: string
   signal: AbortSignal
+  attempt: number
+  resolution?: ToolResolution
+  modelCapabilities?: { inputModalities: string[] }
+}
+
+export interface ToolExecutor {
+  execute(
+    binding: ToolBindingSnapshot,
+    input: JsonObject,
+    context: ToolExecutionContext,
+  ): Promise<ToolExecutionResult> | ToolExecutionResult
+}
+
+export interface ToolBinding extends ToolBindingSnapshot {
+  execute: (
+    input: JsonObject,
+    context: ToolExecutionContext,
+  ) => Promise<ToolExecutionResult> | ToolExecutionResult
   /**
-   * True only when execute() is being invoked as a re-run after a
-   * Resolution.approve. Tools can branch on this to enforce gates: first
-   * call returns suspend('permission'), second call (with approved=true)
-   * actually performs the side effect.
+   * The authored Zod schema, when the tool was declared with one.
+   *
+   * Deliberately absent from `ToolBindingSnapshot`: snapshots are persisted and
+   * must stay pure JSON. Two consumers need it:
+   * - `ToolRegistry` validates against it directly, so `execute` receives the
+   *   value its static type promises rather than a JSON-Schema-shaped
+   *   approximation.
+   * - Snapshot replay recovers it from the live binding, so a replayed call is
+   *   validated the same way the original was.
    */
-  approved?: boolean
+  zodSchema?: z.ZodType
 }
 
 /**
- * Caller-supplied answer for a previously suspended tool call. Drives the
- * agent-loop's resume phase:
- *   - result : skip execute(); inject the given content as tool_result.
- *   - deny   : inject an isError tool_result with the given message.
- *   - approve: re-invoke execute() with ctx.approved = true.
+ * Decides whether a call needs the user's approval before it runs. Return the
+ * interaction to show, or `undefined` to let the call through. The gate never
+ * sees an already-approved call, so it is free to do expensive work (fetch a
+ * preview, take a screenshot) to build the payload.
  */
-export type Resolution =
-  | { toolCallId: string; type: 'result'; content: string; isError?: boolean }
-  | { toolCallId: string; type: 'deny'; message: string }
-  | { toolCallId: string; type: 'approve' }
+export type ToolApprovalGate = (
+  input: JsonObject,
+  context: ToolExecutionContext,
+) => Promise<ToolInteractionRequest | undefined> | ToolInteractionRequest | undefined
 
-/**
- * Outcome of a single tool execution. Tools return either a finished result
- * (the loop appends a tool_result and keeps going) or a suspend (the loop
- * pauses and yields a ToolInteractionRequired event for the caller to resolve).
- *
- * The execution layer does not classify tools up-front — every tool returns
- * the same union and the loop reacts to whichever variant comes back.
- */
-export type ToolExecution =
-  | { type: 'result'; content: string; isError?: boolean }
-  | { type: 'suspend'; reason: string; payload?: unknown }
+export type ToolInputValidationResult =
+  | { success: true; value: JsonObject }
+  | { success: false; error: string }
 
-/**
- * A tool the agent loop can execute. Combines the LLM-facing definition
- * (name/description/parameters) with the runtime executor.
- */
-export interface Tool {
-  name: string
-  description: string
-  /** JSON Schema for the tool's parameters */
-  parameters: Record<string, unknown>
-  execute: (args: string, context: ToolExecutionContext) => Promise<ToolExecution> | ToolExecution
+export interface CompiledToolInputValidator {
+  validate(input: unknown): ToolInputValidationResult
 }
 
-export function defineTool(tool: Tool): Tool {
-  return tool
-}
-
-export function toToolDefinition(tool: Tool): ToolDefinition {
-  return {
-    name: tool.name,
-    description: tool.description,
-    parameters: tool.parameters,
-  }
+export interface RegisteredToolBinding extends ToolBinding {
+  readonly inputValidator: CompiledToolInputValidator
 }

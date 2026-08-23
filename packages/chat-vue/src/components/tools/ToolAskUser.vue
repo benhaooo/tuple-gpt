@@ -63,21 +63,17 @@ import { PaperAirplaneIcon } from '@heroicons/vue/24/solid'
 import { Button, Textarea } from '@tuple-gpt/ui-vue'
 
 const props = defineProps<{
-  toolCallId: string
-  arguments: string
+  interactionId: string
+  payload?: unknown
   result?: string
 }>()
 
 const emit = defineEmits<{
-  (e: 'submit', payload: { toolCallId: string; result: string }): void
+  (e: 'submit', payload: { interactionId: string; result: string }): void
 }>()
 
 const parsedArgs = computed(() => {
-  try {
-    return JSON.parse(props.arguments) as { question?: string; options?: string[] }
-  } catch {
-    return {}
-  }
+  return (props.payload ?? {}) as { question?: string; options?: string[] }
 })
 
 const question = computed(() => parsedArgs.value.question ?? '')
@@ -91,7 +87,7 @@ const submitting = ref(false)
 function submit(answer: string) {
   if (submitting.value) return
   submitting.value = true
-  emit('submit', { toolCallId: props.toolCallId, result: answer })
+  emit('submit', { interactionId: props.interactionId, result: answer })
 }
 
 function submitFreeText() {

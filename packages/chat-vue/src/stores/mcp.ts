@@ -1,8 +1,10 @@
 import { defineStore } from 'pinia'
 import { ref, computed, reactive, watch } from 'vue'
 import { v4 as uuidv4 } from 'uuid'
-import type { Tool } from '@tuple-gpt/ai-core'
+import type { ToolProvider } from '@tuple-gpt/ai-core'
 import {
+  assertUniqueMcpToolNames,
+  createMcpToolProvider,
   McpClient,
   type McpServerConfig,
   type McpServerState,
@@ -30,25 +32,15 @@ export const useMcpStore = defineStore(
       })
     })
 
-    const allTools = computed<Tool[]>(() => {
-      const tools: Tool[] = []
+    const toolProviders = computed<ToolProvider[]>(() => {
+      const providers: ToolProvider[] = []
       for (const [serverId, state] of serverStates.entries()) {
         if (state.status !== 'connected') continue
         const client = clients.get(serverId)
         if (!client) continue
-        for (const def of state.tools) {
-          tools.push({
-            name: def.name,
-            description: def.description,
-            parameters: def.parameters,
-            execute: async args => ({
-              type: 'result',
-              content: await client.callTool(def.name, args),
-            }),
-          })
-        }
+        providers.push(createMcpToolProvider(serverId, client, state.tools, state.config.name))
       }
-      return tools
+      return providers
     })
 
     function getServerState(serverId: string): McpServerState | undefined {
@@ -124,9 +116,11 @@ export const useMcpStore = defineStore(
       try {
         await client.connect()
         const tools = await client.listTools()
+        assertUniqueMcpToolNames(id, tools)
         state.status = 'connected'
         state.tools = tools
       } catch (e) {
+        client.disconnect()
         state.status = 'error'
         state.error = e instanceof Error ? e.message : String(e)
         clients.delete(id)
@@ -194,7 +188,7 @@ export const useMcpStore = defineStore(
       serverStates,
       selectedServer,
       connectedServers,
-      allTools,
+      toolProviders,
       getServerState,
       setServerStatus,
       addServer,

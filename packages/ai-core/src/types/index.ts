@@ -16,15 +16,31 @@ export type {
 } from './message'
 
 export type {
-  ToolDefinition,
+  JsonObject,
+  JsonPrimitive,
+  JsonValue,
+  ToolBinding,
+  ToolBindingSnapshot,
+  CompiledToolInputValidator,
+  RegisteredToolBinding,
   ToolCall,
-  ToolResult,
+  ToolEffect,
+  ToolError,
   ToolExecutionContext,
-  ToolExecution,
-  Tool,
-  Resolution,
+  ToolExecutionResult,
+  ToolExecutor,
+  ToolApprovalGate,
+  ToolInteraction,
+  ToolInteractionRequest,
+  ToolOutcome,
+  ToolOutput,
+  ToolOutputPart,
+  ToolProvider,
+  ToolInputValidationResult,
+  ToolResolution,
+  ToolSpec,
+  ToolTerminalOutcome,
 } from './tool'
-export { defineTool, toToolDefinition } from './tool'
 
 export { FinishReason, StreamEventType } from './stream'
 export type { Usage, StreamEvent } from './stream'

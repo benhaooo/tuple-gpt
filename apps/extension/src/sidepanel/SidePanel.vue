@@ -9,7 +9,7 @@ import { useTheme } from '@tuple-gpt/chat-vue'
 import { useProviderStore } from '@tuple-gpt/chat-vue'
 import { useMcpStore } from '@tuple-gpt/chat-vue'
 import { providePlatform } from '@tuple-gpt/chat-vue'
-import { createExtensionPlatform } from '../platform/extensionPlatform'
+import { createExtensionPlatform } from '../platform/extension-platform'
 import ChatLayout from '@tuple-gpt/chat-vue/components/ChatLayout.vue'
 
 providePlatform(createExtensionPlatform())

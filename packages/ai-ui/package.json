@@ -19,5 +19,14 @@
     "highlight.js": "^11.9.0",
     "marked": "^15.0.12",
     "marked-highlight": "^2.1.1"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.0"
+  },
+  "devDependencies": {
+    "@tuple-gpt/config": "workspace:*",
+    "less": "^4.4.0",
+    "typescript": "~5.7.2",
+    "vue-tsc": "^2.2.4"
   }
 }

@@ -4,13 +4,11 @@ import { useTheme } from '@tuple-gpt/chat-vue'
 import {
   UserIcon,
   Cog6ToothIcon,
-  ChatBubbleLeftRightIcon,
   CpuChipIcon,
   WrenchScrewdriverIcon,
 } from '@heroicons/vue/24/outline'
 import { Button, ScrollArea } from '@tuple-gpt/ui-vue'
 import GeneralSection from './sections/GeneralSection.vue'
-import SidebarSection from './sections/SidebarSection.vue'
 import UserSection from './sections/UserSection.vue'
 import ProviderSection from './sections/ProviderSection.vue'
 import McpSection from './sections/McpSection.vue'
@@ -25,7 +23,6 @@ const menuItems: { key: string; label: string; icon: Component }[] = [
   { key: 'general', label: '通用', icon: Cog6ToothIcon },
   { key: 'provider', label: '服务商', icon: CpuChipIcon },
   { key: 'mcp', label: 'MCP 工具', icon: WrenchScrewdriverIcon },
-  { key: 'sidebar', label: '侧边栏', icon: ChatBubbleLeftRightIcon },
 ]
 </script>
 
@@ -61,7 +58,6 @@ const menuItems: { key: string; label: string; icon: Component }[] = [
           <div class="p-6">
             <UserSection v-if="activeMenu === 'user'" />
             <GeneralSection v-else-if="activeMenu === 'general'" />
-            <SidebarSection v-else-if="activeMenu === 'sidebar'" />
           </div>
         </ScrollArea>
       </div>

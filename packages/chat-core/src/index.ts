@@ -1,15 +1,20 @@
 export type {
   Assistant,
   AttachmentCategory,
+  AgentResource,
+  AgentRunConfig,
   ChatMessage,
   ChatTurn,
   Conversation,
-  ErrorBlock,
   MessageContent,
   MessageAttachment,
   MessageRole,
   MessageStatus,
+  JsonPrimitive,
+  JsonValue,
   ModelSelection,
+  ModelCapabilities,
+  PersistedInteractionResolution,
   Provider,
   ProviderPreset,
   TurnStatus,
@@ -34,6 +39,9 @@ export {
   updateMessageContent,
   updateMessageStatus,
   updateToolCallResult,
+  updateToolCallResolution,
+  updateToolCallState,
+  updateToolCallInteraction,
   updateToolCallStatus,
   updateTurnStatus,
   upsertConversation,
@@ -59,7 +67,8 @@ export {
 
 export {
   buildRequestMessages,
-  formatAttachmentsAsContext,
+  formatResourcesAsContext,
+  formatTextAttachmentsAsContext,
   getBinaryAttachments,
   toMessages,
   toProviderConfig,
@@ -85,7 +94,7 @@ export {
   streamAssistantReply,
   type ChatRuntimeEvent,
   type StreamAssistantReplyInput,
-} from './runtime'
+} from './reply-stream'
 
 export { getErrorMessage } from './utils/error'
 
@@ -97,7 +106,10 @@ export {
   cloneStorageSnapshot,
   cloneTurn,
   normalizeStorageSnapshot,
-  type ActiveChatRequestConfig,
+  type ProviderResolver,
+  type ToolRegistryResolver,
+  type ModelCapabilitiesResolver,
+  type PromptProvider,
   type ChatSnapshot,
   type ChatSnapshotListener,
   type ChatStorage,
@@ -108,6 +120,7 @@ export {
   createChatRuntime,
   type ChatRuntime,
   type ChatRuntimeOptions,
+  type InteractionResolutionInput,
   type SendMessageInput,
 } from './chat-runtime'
 
@@ -125,6 +138,9 @@ export {
   type McpConnectionStatus,
   type McpServerConfig,
   type McpServerState,
+  type McpToolDefinition,
 } from './services/mcp-client'
 
-export { builtinTools, askUserTool, currentTimeTool } from './builtin-tools'
+export { builtinTools, builtinToolProvider, askUserTool, currentTimeTool } from './builtin-tools'
+
+export { assertUniqueMcpToolNames, createMcpToolProvider } from './mcp-tool'

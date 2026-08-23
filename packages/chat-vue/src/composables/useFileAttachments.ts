@@ -115,7 +115,7 @@ export function useFileAttachments() {
       }
 
       if (category === 'text') {
-        attachment.extractedContent = await readFileAsText(file)
+        attachment.textContent = await readFileAsText(file)
       } else {
         attachment.base64Data = await readFileAsBase64(file)
       }

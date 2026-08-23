@@ -6,7 +6,7 @@ import type {
   PipelineOutput,
   ReasoningContentPart,
   StreamEvent,
-  ToolDefinition,
+  ToolSpec,
   Usage,
 } from '../../types'
 import { FinishReason, StreamEventType } from '../../types'
@@ -177,12 +177,12 @@ function formatWebSearchTool(): unknown {
   return { type: 'web_search' }
 }
 
-function formatTools(tools: ToolDefinition[] = [], webSearch?: boolean): unknown[] {
+function formatTools(tools: ToolSpec[] = [], webSearch?: boolean): unknown[] {
   const formatted: unknown[] = tools.map(tool => ({
     type: 'function',
     name: tool.name,
     description: tool.description,
-    parameters: tool.parameters,
+    parameters: tool.inputSchema,
     strict: false,
   }))
   if (webSearch) formatted.push(formatWebSearchTool())

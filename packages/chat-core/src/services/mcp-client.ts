@@ -1,5 +1,3 @@
-import type { ToolDefinition } from '@tuple-gpt/ai-core'
-
 interface JsonRpcRequest {
   jsonrpc: '2.0'
   id: number
@@ -20,6 +18,17 @@ interface McpToolSchema {
   inputSchema?: Record<string, unknown>
 }
 
+const MAX_MCP_TOOL_COUNT = 128
+const MAX_MCP_TOOL_NAME_LENGTH = 128
+const MAX_MCP_TOOL_DESCRIPTION_LENGTH = 4 * 1024
+const MAX_MCP_TOOL_SCHEMA_CHARACTERS = 2 * 1024 * 1024
+
+export interface McpToolDefinition {
+  name: string
+  description: string
+  parameters: Record<string, unknown>
+}
+
 export type McpConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'error'
 
 export interface McpServerConfig {
@@ -36,7 +45,7 @@ export interface McpServerState {
   config: McpServerConfig
   status: McpConnectionStatus
   error?: string
-  tools: ToolDefinition[]
+  tools: McpToolDefinition[]
 }
 
 export class McpClient {
@@ -67,7 +76,7 @@ export class McpClient {
     await this.sendRequest('notifications/initialized', undefined)
   }
 
-  async listTools(): Promise<ToolDefinition[]> {
+  async listTools(): Promise<McpToolDefinition[]> {
     this.assertConnected()
 
     const response = await this.sendRequest('tools/list', {})
@@ -75,29 +84,58 @@ export class McpClient {
       throw new Error(`MCP tools/list failed: ${response.error.message}`)
     }
 
-    const result = response.result as { tools?: McpToolSchema[] }
-    const tools = result.tools ?? []
+    if (!response.result || typeof response.result !== 'object' || Array.isArray(response.result)) {
+      throw new Error('MCP tools/list returned an invalid result')
+    }
+    const rawTools = (response.result as { tools?: unknown }).tools
+    if (rawTools !== undefined && !Array.isArray(rawTools)) {
+      throw new Error('MCP tools/list returned a non-array tools field')
+    }
+    const tools = (rawTools ?? []) as McpToolSchema[]
+    if (tools.length > MAX_MCP_TOOL_COUNT) {
+      throw new Error(`MCP tools/list exceeds the ${MAX_MCP_TOOL_COUNT} tool limit`)
+    }
 
-    return tools.map(t => ({
-      name: t.name,
-      description: t.description ?? '',
-      parameters: t.inputSchema ?? { type: 'object', properties: {} },
-    }))
+    let totalSchemaCharacters = 0
+    return tools.map((tool, index) => {
+      if (!tool || typeof tool !== 'object') {
+        throw new Error(`MCP tool at index ${index} must be an object`)
+      }
+      if (
+        typeof tool.name !== 'string' ||
+        !tool.name.trim() ||
+        tool.name.length > MAX_MCP_TOOL_NAME_LENGTH
+      ) {
+        throw new Error(`MCP tool at index ${index} has an invalid name`)
+      }
+      if (tool.description !== undefined && typeof tool.description !== 'string') {
+        throw new Error(`MCP tool "${tool.name}" has a non-string description`)
+      }
+      const description = tool.description?.trim() || `MCP tool "${tool.name}".`
+      if (description.length > MAX_MCP_TOOL_DESCRIPTION_LENGTH) {
+        throw new Error(`MCP tool "${tool.name}" description is too long`)
+      }
+      const inputSchema = tool.inputSchema ?? { type: 'object', properties: {} }
+      if (!inputSchema || typeof inputSchema !== 'object' || Array.isArray(inputSchema)) {
+        throw new Error(`MCP tool "${tool.name}" has an invalid input schema`)
+      }
+      const serializedSchema = JSON.stringify(inputSchema)
+      totalSchemaCharacters += serializedSchema.length
+      if (totalSchemaCharacters > MAX_MCP_TOOL_SCHEMA_CHARACTERS) {
+        throw new Error(
+          `MCP tools/list schemas exceed ${MAX_MCP_TOOL_SCHEMA_CHARACTERS} characters`,
+        )
+      }
+      return { name: tool.name, description, parameters: inputSchema }
+    })
   }
 
-  async callTool(name: string, args: string): Promise<string> {
+  async callTool(name: string, args: Record<string, unknown>): Promise<string> {
     this.assertConnected()
-
-    let parsedArgs: Record<string, unknown> = {}
-    try {
-      parsedArgs = JSON.parse(args)
-    } catch {
-      parsedArgs = {}
-    }
 
     const response = await this.sendRequest('tools/call', {
       name,
-      arguments: parsedArgs,
+      arguments: args,
     })
 
     if (response.error) {
