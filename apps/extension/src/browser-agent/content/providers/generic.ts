@@ -1,15 +1,14 @@
 import { Readability } from '@mozilla/readability'
 import type {
-  CapabilityProvider,
   PageIdentity,
   PageFindInput,
   PageFindOutput,
   PageReadInput,
   PageReadMode,
   PageReadOutput,
-} from '@tuple-gpt/browser-core'
+} from '../../core'
 import { BrowserAgentError } from '../../errors'
-import type { PageRuntimeContext } from '../capability-registry'
+import type { PageRuntimeContext } from '../runtime'
 import { TextSnapshotStore } from '../pagination'
 
 interface PageReadSnapshotMetadata {
@@ -65,18 +64,8 @@ function cleanedVisibleText(document: Document): string {
   return normalizeText(shadowText ? `${bodyText}\n${shadowText}` : bodyText)
 }
 
-export class GenericPageReadProvider implements CapabilityProvider<
-  PageRuntimeContext,
-  'page.read'
-> {
-  readonly id = 'generic.readability'
-  readonly capability = 'page.read' as const
-  readonly priority = 10
+export class GenericPageReadProvider {
   private readonly snapshots = new TextSnapshotStore<PageReadSnapshotMetadata>()
-
-  probe(context: PageRuntimeContext): boolean {
-    return !!context.document.documentElement
-  }
 
   execute(input: PageReadInput, context: PageRuntimeContext): PageReadOutput {
     throwIfAborted(context.signal)
@@ -128,18 +117,7 @@ export class GenericPageReadProvider implements CapabilityProvider<
   }
 }
 
-export class GenericPageFindProvider implements CapabilityProvider<
-  PageRuntimeContext,
-  'page.find'
-> {
-  readonly id = 'generic.visible-text-search'
-  readonly capability = 'page.find' as const
-  readonly priority = 10
-
-  probe(context: PageRuntimeContext): boolean {
-    return !!context.document.body
-  }
-
+export class GenericPageFindProvider {
   execute(input: PageFindInput, context: PageRuntimeContext): PageFindOutput {
     const query = input.query.trim()
     if (!query) throw new BrowserAgentError('INVALID_ARGUMENT', 'Search query cannot be blank')

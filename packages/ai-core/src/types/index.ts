@@ -38,8 +38,6 @@ export type {
   ToolProvider,
   ToolInputValidationResult,
   ToolResolution,
-  ToolSchemaCompileContext,
-  ToolSchemaCompiler,
   ToolSpec,
   ToolTerminalOutcome,
 } from './tool'

@@ -1,4 +1,4 @@
-import type { PageIdentity } from '@tuple-gpt/browser-core'
+import type { PageIdentity } from '../core'
 import { BrowserAgentError } from '../errors'
 
 export interface CursorPayload {

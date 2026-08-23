@@ -5,6 +5,31 @@ function assertNonEmpty(value: string, field: string): void {
   if (!value.trim()) throw new Error(`${field} must be a non-empty string`)
 }
 
+function isObjectSchema(schema: unknown): boolean {
+  return (
+    !!schema && typeof schema === 'object' && (schema as Record<string, unknown>).type === 'object'
+  )
+}
+
+/**
+ * Accepts a plain object schema, or a top-level `oneOf`/`anyOf` whose every
+ * branch is one.
+ *
+ * The union form is what a discriminated union serializes to, and it carries no
+ * top-level `type` — `z.discriminatedUnion()` emits bare `oneOf`. Providers
+ * accept that; only this check needed loosening.
+ */
+function assertJsonObjectSchema(schema: unknown, toolName: string): void {
+  if (isObjectSchema(schema)) return
+
+  const branches =
+    (schema as Record<string, unknown> | null)?.oneOf ??
+    (schema as Record<string, unknown> | null)?.anyOf
+  if (Array.isArray(branches) && branches.length > 0 && branches.every(isObjectSchema)) return
+
+  throw new Error(`Tool "${toolName}" must define an object input schema`)
+}
+
 /**
  * Structural checks every binding must pass. Runs twice on purpose: once in
  * `defineTool`, so a malformed declaration fails where it is written, and again
@@ -21,13 +46,10 @@ export function validateBinding(binding: ToolBinding): void {
   if (binding.effect !== 'read' && binding.effect !== 'write' && binding.effect !== 'external') {
     throw new Error(`Tool "${binding.spec.name}" has invalid effect "${String(binding.effect)}"`)
   }
-  if (
-    !binding.spec.inputSchema ||
-    typeof binding.spec.inputSchema !== 'object' ||
-    binding.spec.inputSchema.type !== 'object'
-  ) {
-    throw new Error(`Tool "${binding.spec.name}" must define an object input schema`)
-  }
+  // A Zod-authored binding is structurally guaranteed by its schema, and reading
+  // `spec.inputSchema` here would force the lazy conversion at declaration time.
+  if (binding.zodSchema) return
+  assertJsonObjectSchema(binding.spec.inputSchema, binding.spec.name)
 }
 
 export function toToolSpec(binding: ToolBinding | ToolBindingSnapshot): ToolSpec {
@@ -44,6 +66,8 @@ export function toToolBindingSnapshot(binding: ToolBinding): ToolBindingSnapshot
     spec: {
       name: binding.spec.name,
       description: binding.spec.description,
+      // A snapshot is persisted as JSON, so this is a genuine evaluation point
+      // for a lazy Zod-backed spec.
       inputSchema: cloneJsonCompatible(binding.spec.inputSchema),
     },
   }

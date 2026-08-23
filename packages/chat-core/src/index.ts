@@ -141,4 +141,6 @@ export {
   type McpToolDefinition,
 } from './services/mcp-client'
 
-export { builtinTools, askUserTool, currentTimeTool } from './builtin-tools'
+export { builtinTools, builtinToolProvider, askUserTool, currentTimeTool } from './builtin-tools'
+
+export { assertUniqueMcpToolNames, createMcpToolProvider } from './mcp-tool'

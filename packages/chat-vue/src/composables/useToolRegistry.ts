@@ -1,6 +1,5 @@
-import { computed } from 'vue'
-import { ToolRegistry, type ToolBinding } from '@tuple-gpt/ai-core'
-import { builtinTools } from '@tuple-gpt/chat-core'
+import { createToolRegistryFromProviders, type ToolRegistry } from '@tuple-gpt/ai-core'
+import { builtinToolProvider } from '@tuple-gpt/chat-core'
 import { useMcpStore } from '#stores/mcp'
 import { usePlatform } from './usePlatform'
 
@@ -17,33 +16,22 @@ export function useToolRegistry() {
   const mcpStore = useMcpStore()
   const platform = usePlatform()
 
-  const activeTools = computed<ToolBinding[]>(() => {
-    const hostTools = platform.toolProviders.flatMap(provider => {
-      const tools = provider.getTools()
-      if (tools instanceof Promise) {
-        throw new Error(`Tool provider "${provider.id}" must be resolved before rendering`)
-      }
-      return [...tools]
-    })
-    const tools = [...builtinTools, ...hostTools, ...mcpStore.allTools]
-    const names = new Set<string>()
-    for (const tool of tools) {
-      if (names.has(tool.spec.name)) {
-        throw new Error(`Duplicate agent tool name: ${tool.spec.name}`)
-      }
-      names.add(tool.spec.name)
-    }
-    return tools
-  })
-  const hasTools = computed(() => activeTools.value.length > 0)
-
-  function createRegistry(): ToolRegistry {
-    return new ToolRegistry(activeTools.value)
+  /**
+   * Every tool source is a `ToolProvider`, so registration, `providerId`
+   * agreement and duplicate-name rejection all happen inside
+   * `createToolRegistryFromProviders` rather than being re-implemented here.
+   */
+  function createRegistry(): Promise<ToolRegistry> {
+    return createToolRegistryFromProviders([
+      builtinToolProvider,
+      ...platform.toolProviders,
+      ...mcpStore.toolProviders,
+    ])
   }
 
   function getInteractiveComponent(toolName: string): string | undefined {
     return interactiveComponentByTool[toolName]
   }
 
-  return { activeTools, hasTools, createRegistry, getInteractiveComponent }
+  return { createRegistry, getInteractiveComponent }
 }

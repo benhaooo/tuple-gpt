@@ -1,64 +1,15 @@
 import { defineStore } from 'pinia'
 import { ref, computed, reactive, watch } from 'vue'
-import { v4 as uuidv4, v5 as uuidv5 } from 'uuid'
-import { defineTool, ToolRegistry, type ToolBinding } from '@tuple-gpt/ai-core'
+import { v4 as uuidv4 } from 'uuid'
+import type { ToolProvider } from '@tuple-gpt/ai-core'
 import {
+  assertUniqueMcpToolNames,
+  createMcpToolProvider,
   McpClient,
   type McpServerConfig,
   type McpServerState,
   type McpConnectionStatus,
-  type McpToolDefinition,
 } from '@tuple-gpt/chat-core'
-
-function createMcpToolBindings(
-  serverId: string,
-  state: McpServerState,
-  client: McpClient,
-  definitions: McpToolDefinition[] = state.tools,
-): ToolBinding[] {
-  const namespace = uuidv5(serverId, uuidv5.URL).replace(/-/g, '').slice(0, 10)
-  return definitions.map(def =>
-    defineTool({
-      bindingId: `mcp:${uuidv5(
-        JSON.stringify({
-          serverId,
-          name: def.name,
-          inputSchema: canonicalizeJson(def.parameters),
-        }),
-        uuidv5.URL,
-      )}`,
-      providerId: `mcp:${serverId}`,
-      version: 1,
-      effect: 'external',
-      parallelSafe: false,
-      name: `mcp_${namespace}__${modelToolComponent(def.name)}`,
-      description: `${def.description} MCP server: ${state.config.name}.`.slice(0, 4096),
-      inputSchema: def.parameters,
-      execute: async input => ({
-        type: 'completed',
-        output: {
-          parts: [{ type: 'text', text: await client.callTool(def.name, input) }],
-        },
-      }),
-    }),
-  )
-}
-
-function modelToolComponent(name: string): string {
-  const readable = name.replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'tool'
-  const suffix = uuidv5(name, uuidv5.URL).replace(/-/g, '').slice(0, 8)
-  return `${readable.slice(0, 24)}_${suffix}`
-}
-
-function canonicalizeJson(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(canonicalizeJson)
-  if (!value || typeof value !== 'object') return value
-  return Object.fromEntries(
-    Object.entries(value)
-      .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
-      .map(([key, child]) => [key, canonicalizeJson(child)]),
-  )
-}
 
 export const useMcpStore = defineStore(
   'mcp',
@@ -81,15 +32,15 @@ export const useMcpStore = defineStore(
       })
     })
 
-    const allTools = computed<ToolBinding[]>(() => {
-      const tools: ToolBinding[] = []
+    const toolProviders = computed<ToolProvider[]>(() => {
+      const providers: ToolProvider[] = []
       for (const [serverId, state] of serverStates.entries()) {
         if (state.status !== 'connected') continue
         const client = clients.get(serverId)
         if (!client) continue
-        tools.push(...createMcpToolBindings(serverId, state, client))
+        providers.push(createMcpToolProvider(serverId, client, state.tools, state.config.name))
       }
-      return tools
+      return providers
     })
 
     function getServerState(serverId: string): McpServerState | undefined {
@@ -165,7 +116,7 @@ export const useMcpStore = defineStore(
       try {
         await client.connect()
         const tools = await client.listTools()
-        new ToolRegistry(createMcpToolBindings(id, state, client, tools))
+        assertUniqueMcpToolNames(id, tools)
         state.status = 'connected'
         state.tools = tools
       } catch (e) {
@@ -237,7 +188,7 @@ export const useMcpStore = defineStore(
       serverStates,
       selectedServer,
       connectedServers,
-      allTools,
+      toolProviders,
       getServerState,
       setServerStatus,
       addServer,

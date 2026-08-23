@@ -1,10 +1,9 @@
 import {
   BrowserCoreError,
   createBrowserError,
-  normalizeBrowserError,
   type BrowserError,
   type BrowserErrorCode,
-} from '@tuple-gpt/browser-core'
+} from './core'
 
 export class BrowserAgentError extends BrowserCoreError {
   constructor(
@@ -14,31 +13,6 @@ export class BrowserAgentError extends BrowserCoreError {
   ) {
     super(createBrowserError(code, message, options), { cause: options.cause })
     this.name = 'BrowserAgentError'
-  }
-}
-
-export function serializeBrowserAgentError(error: unknown): BrowserError {
-  return normalizeBrowserError(error)
-}
-
-export function assertRecord(
-  value: unknown,
-  message = 'Expected an object',
-): asserts value is Record<string, unknown> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new BrowserAgentError('INVALID_ARGUMENT', message)
-  }
-}
-
-export function assertInteger(value: unknown, name: string): asserts value is number {
-  if (!Number.isInteger(value)) {
-    throw new BrowserAgentError('INVALID_ARGUMENT', `${name} must be an integer`)
-  }
-}
-
-export function assertString(value: unknown, name: string): asserts value is string {
-  if (typeof value !== 'string' || value.trim() === '') {
-    throw new BrowserAgentError('INVALID_ARGUMENT', `${name} must be a non-empty string`)
   }
 }
 

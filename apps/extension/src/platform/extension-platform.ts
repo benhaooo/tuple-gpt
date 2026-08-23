@@ -4,19 +4,17 @@ import TabPreview from '../components/TabPreview.vue'
 import { useSelectedTabs } from '../composables/useSelectedTabs'
 import { backgroundClient } from '../utils/messages'
 import { createChromeChatStorage } from './chrome-chat-storage'
-import { BrowserAgentClient, createBrowserAgentTools } from '../browser-agent'
+import { browserAgentToolProvider } from '../browser-agent'
 import ToolApproval from '@tuple-gpt/chat-vue/components/tools/ToolApproval.vue'
 
 export function createExtensionPlatform(): PlatformConfig {
   const { selectedTabs, clear } = useSelectedTabs()
-  const browserClient = new BrowserAgentClient()
-  const browserTools = createBrowserAgentTools(browserClient)
 
   return {
     chatStorage: createChromeChatStorage(),
     InputActions: TabSelector,
     InputPreview: TabPreview,
-    toolProviders: [{ id: 'browser-agent', getTools: () => browserTools }],
+    toolProviders: [browserAgentToolProvider],
     interactionRenderers: { 'browser.approval': ToolApproval },
     promptFragments: () => [
       {

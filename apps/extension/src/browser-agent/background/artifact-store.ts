@@ -1,4 +1,4 @@
-import type { ArtifactRef } from '@tuple-gpt/browser-core'
+import type { ArtifactRef } from '../core'
 import type { ArtifactRecord } from '../types'
 
 const DATABASE_NAME = 'tuple-gpt-browser-artifacts'

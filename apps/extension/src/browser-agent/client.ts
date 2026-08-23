@@ -4,55 +4,45 @@ import {
   BrowserRpcChannel,
   createRpcRequest,
   validateSchema,
-  type BrowserListTabsInput,
-  type BrowserListTabsOutput,
   type BrowserArtifactReadOutput,
-  type BrokerInvokeRequest,
-  type BrokerInvokeResponse,
-  type PageDescribeOutput,
-} from '@tuple-gpt/browser-core'
+} from './core'
 import { BrowserAgentError } from './errors'
-import type { BrowserAgentGateway, BrowserArtifactClient } from './types'
-
-type BackgroundMethod = 'browser.tabs.list' | 'browser.page.invoke' | 'browser.artifact.read'
+// Type-only: erased at build time, so no background code reaches the sidepanel bundle.
+import type { ApiContext, BackgroundApi } from './background/api'
 
 interface PendingCall {
-  method: BackgroundMethod
   resolve(value: unknown): void
   reject(error: unknown): void
   timeoutId: ReturnType<typeof setTimeout>
   removeAbortListener?: () => void
 }
 
-export class BrowserAgentClient implements BrowserAgentGateway, BrowserArtifactClient {
+/**
+ * The sidepanel end of the port to the service worker.
+ *
+ * One wire method (`browser.api.call`) carries every call, so this class has no per-method
+ * knowledge: it owns the port, the pending-request table, timeouts and abort forwarding, and
+ * nothing else. Routing lives in the `backgroundApi()` proxy below.
+ */
+export class BrowserAgentClient {
   private port?: chrome.runtime.Port
   private readonly pending = new Map<string, PendingCall>()
 
   constructor(private readonly timeoutMs = 30_000) {}
-  listTabs(input: BrowserListTabsInput = {}, signal?: AbortSignal): Promise<BrowserListTabsOutput> {
-    return this.call('browser.tabs.list', input, signal)
+
+  /**
+   * Transport for the typed proxy. It carries a method name and its arguments verbatim, so adding
+   * a method to `BackgroundApi` needs no change here.
+   */
+  callApi(path: string, args: unknown[], signal?: AbortSignal): Promise<unknown> {
+    return this.call(path, args, signal)
   }
-  invoke(request: BrokerInvokeRequest, signal?: AbortSignal): Promise<BrokerInvokeResponse> {
-    return this.call('browser.page.invoke', request, signal)
-  }
+
+  /** Reads back a payload a capability stored out of band. Host-side, not exposed to tools. */
   readArtifact(artifactId: string, signal?: AbortSignal): Promise<BrowserArtifactReadOutput> {
-    return this.call('browser.artifact.read', { artifactId }, signal)
+    return this.call('readArtifact', [artifactId], signal) as Promise<BrowserArtifactReadOutput>
   }
-  async describePage(tabId: number, signal?: AbortSignal): Promise<PageDescribeOutput> {
-    const response = await this.invoke(
-      { tabId, capability: 'tab.describe', input: { includeCapabilities: true } },
-      signal,
-    )
-    if (response.capability !== 'tab.describe' || !response.output.page)
-      throw new BrowserAgentError('RUNTIME_UNAVAILABLE', 'Page runtime is unavailable')
-    return {
-      runtimeVersion: 1,
-      page: response.output.page,
-      capabilities: response.output.capabilities
-        .filter(item => item.available)
-        .map(item => ({ id: item.id as never, version: 1 })),
-    }
-  }
+
   disconnect(): void {
     this.port?.disconnect()
     this.port = undefined
@@ -61,7 +51,7 @@ export class BrowserAgentClient implements BrowserAgentGateway, BrowserArtifactC
     )
   }
 
-  private call<T>(method: BackgroundMethod, payload: unknown, signal?: AbortSignal): Promise<T> {
+  private call<T>(path: string, args: unknown[], signal?: AbortSignal): Promise<T> {
     if (signal?.aborted) {
       return Promise.reject(new BrowserAgentError('ABORTED', 'Browser operation was cancelled'))
     }
@@ -81,7 +71,6 @@ export class BrowserAgentClient implements BrowserAgentGateway, BrowserArtifactC
         )
       }, this.timeoutMs)
       const pending: PendingCall = {
-        method,
         resolve: value => resolve(value as T),
         reject,
         timeoutId,
@@ -99,7 +88,7 @@ export class BrowserAgentClient implements BrowserAgentGateway, BrowserArtifactC
       }
       this.pending.set(requestId, pending)
       try {
-        this.connect().postMessage(createRpcRequest(method, payload, requestId))
+        this.connect().postMessage(createRpcRequest('browser.api.call', { path, args }, requestId))
       } catch (error) {
         this.finishPending(requestId, error)
       }
@@ -119,15 +108,7 @@ export class BrowserAgentClient implements BrowserAgentGateway, BrowserArtifactC
     const parsed = validateSchema(BackgroundRpcResponseSchema, raw)
     if (!parsed.success) return
     const response = parsed.value
-    const pending = this.pending.get(response.requestId)
-    if (!pending) return
-    if (response.method !== pending.method) {
-      this.finishPending(
-        response.requestId,
-        new BrowserAgentError('PROTOCOL_MISMATCH', 'Mismatched browser-agent response'),
-      )
-      return
-    }
+    if (!this.pending.has(response.requestId)) return
     this.finishPending(
       response.requestId,
       response.ok ? undefined : new BrowserCoreError(response.error),
@@ -164,4 +145,41 @@ export class BrowserAgentClient implements BrowserAgentGateway, BrowserArtifactC
   private rejectPending(error: unknown): void {
     for (const requestId of [...this.pending.keys()]) this.finishPending(requestId, error)
   }
+}
+
+/**
+ * 工具访问 background 的唯一通道。
+ *
+ * 模块级构造是安全的：构造函数只存 `timeoutMs`，port 要到第一次调用时才由
+ * `connect()` 建。
+ */
+const client = new BrowserAgentClient()
+
+/**
+ * `BackgroundApi` with the server-injected `ApiContext` stripped from every signature, so callers
+ * pass only the real arguments and always get a promise back.
+ */
+type Remote<T> = {
+  [K in keyof T]: T[K] extends (ctx: ApiContext, ...args: infer A) => infer R
+    ? (...args: A) => Promise<Awaited<R>>
+    : never
+}
+
+/**
+ * The typed proxy: a property access becomes a method name on the wire.
+ *
+ * This is the whole routing layer. There is no capability enum, no request/response schema pair and
+ * no dispatch switch, because the method name *is* the route — adding a method to `BackgroundApi`
+ * makes it callable from here with no other edit.
+ *
+ * `BackgroundApi` is imported as a type only, so nothing from the background realm reaches the
+ * sidepanel bundle.
+ */
+export function backgroundApi(signal?: AbortSignal): Remote<BackgroundApi> {
+  return new Proxy({} as Remote<BackgroundApi>, {
+    get(_target, path) {
+      if (typeof path !== 'string') return undefined
+      return (...args: unknown[]) => client.callApi(path, args, signal)
+    },
+  })
 }

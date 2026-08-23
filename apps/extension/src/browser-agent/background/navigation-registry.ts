@@ -63,11 +63,14 @@ export class NavigationRegistry {
     if (existing) return { ...existing }
 
     try {
-      const tab = await chrome.tabs.get(tabId)
+      const [tab, frame] = await Promise.all([
+        chrome.tabs.get(tabId),
+        chrome.webNavigation.getFrame({ tabId, frameId: 0 }).catch(() => null),
+      ])
       if (!tab.url) {
         throw new BrowserAgentError('TAB_NOT_FOUND', `Tab ${tabId} has no URL`)
       }
-      const state = this.createState(tabId, tab.url)
+      const state = this.createState(tabId, frame?.url ?? tab.url, frame?.documentId)
       this.states.set(tabId, state)
       return { ...state }
     } catch (error) {
@@ -76,27 +79,14 @@ export class NavigationRegistry {
     }
   }
 
-  assertCurrent(current: PageRef, expected: { revision?: number; sessionId?: string }): void {
-    if (expected.revision !== undefined && expected.revision !== current.revision) {
-      throw new BrowserAgentError('PAGE_CHANGED', 'The tab navigated after it was selected', {
-        retryable: true,
-        details: current,
-      })
-    }
-    if (expected.sessionId !== undefined && expected.sessionId !== current.sessionId) {
-      throw new BrowserAgentError('PAGE_CHANGED', 'The tab document has changed', {
-        retryable: true,
-        details: current,
-      })
-    }
-  }
-
   private createState(tabId: number, url: string, documentId?: string): NavigationState {
     return {
       tabId,
       url,
       revision: 0,
-      sessionId: crypto.randomUUID(),
+      // Chrome's document id survives service-worker restarts. Fall back to a
+      // generated id only while webNavigation has not observed the document yet.
+      sessionId: documentId ?? crypto.randomUUID(),
       ...(documentId ? { documentId } : {}),
     }
   }

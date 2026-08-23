@@ -5,11 +5,10 @@ import {
   createRpcSuccessResponse,
   normalizeBrowserError,
   validateSchema,
-} from '@tuple-gpt/browser-core'
-import { BrowserAgentError } from '../errors'
+} from '../core'
 import { AccessPolicy } from './access-policy'
-import { ArtifactStore, artifactEncoding } from './artifact-store'
-import { BrowserAgentBroker } from './broker'
+import { createBackgroundApi, invokeApiMethod } from './api'
+import { ArtifactStore } from './artifact-store'
 import { ContentRuntimeClient } from './content-runtime-client'
 import { DebuggerSessionManager } from './debugger-session-manager'
 import { NavigationRegistry } from './navigation-registry'
@@ -22,13 +21,15 @@ export function registerBrowserAgentService() {
   const tabs = new TabCatalog(policy)
   const artifacts = new ArtifactStore()
   const debuggerSessions = new DebuggerSessionManager(artifacts)
-  const broker = new BrowserAgentBroker(
+  const content = new ContentRuntimeClient()
+  const api = createBackgroundApi({
     tabs,
     policy,
     navigation,
-    new ContentRuntimeClient(),
+    content,
     debuggerSessions,
-  )
+    artifacts,
+  })
   const ports = new Set<chrome.runtime.Port>()
   const onConnect = (port: chrome.runtime.Port) => {
     if (port.name !== BrowserRpcChannel) return
@@ -55,27 +56,12 @@ export function registerBrowserAgentService() {
         )
         return
       }
+      // `browser.cancel` returned above, so this is the only method left on the wire.
       const controller = new AbortController()
       controllers.set(request.requestId, controller)
-      const operation =
-        request.method === 'browser.tabs.list'
-          ? broker.listTabs(request.payload)
-          : request.method === 'browser.page.invoke'
-            ? broker.invoke(request.payload, controller.signal)
-            : artifacts.get(request.payload.artifactId).then(record => {
-                if (!record) {
-                  throw new BrowserAgentError(
-                    'ARTIFACT_NOT_FOUND',
-                    `Artifact ${request.payload.artifactId} was not found or expired`,
-                  )
-                }
-                return {
-                  artifact: artifacts.toRef(record),
-                  encoding: artifactEncoding(record.mimeType),
-                  data: record.data,
-                }
-              })
-      Promise.resolve(operation)
+      Promise.resolve(
+        invokeApiMethod(api, request.payload.path, request.payload.args, controller.signal),
+      )
         .then(data => reply(createRpcSuccessResponse(request.method, request.requestId, data)))
         .catch(error =>
           reply(
@@ -96,7 +82,6 @@ export function registerBrowserAgentService() {
   }
   chrome.runtime.onConnect.addListener(onConnect)
   return {
-    broker,
     artifacts,
     debuggerSessions,
     dispose: () => {

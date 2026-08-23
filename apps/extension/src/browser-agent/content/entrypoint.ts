@@ -1,4 +1,4 @@
-import { BrowserRpcVersion } from '@tuple-gpt/browser-core'
+import { BrowserRpcVersion } from '../core'
 import { registerPageCapabilityRuntime } from './runtime'
 
 const RUNTIME_MARKER = '__tupleGptBrowserAgentContentRuntime__'

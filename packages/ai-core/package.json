@@ -18,7 +18,7 @@
   },
   "scripts": {
     "type-check": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run --passWithNoTests",
     "test:watch": "vitest"
   },
   "devDependencies": {
@@ -27,6 +27,6 @@
     "vitest": "^3.1.1"
   },
   "dependencies": {
-    "z-schema": "12.4.0"
+    "zod": "4.4.3"
   }
 }

@@ -1,37 +1,15 @@
-import type {
-  BrowserListTabsInput,
-  BrowserListTabsOutput,
-  BrowserArtifactReadOutput,
-  BrokerInvokeRequest,
-  BrokerInvokeResponse,
-  CapabilityId,
-  CapabilityInput,
-  CapabilityOutput,
-  PageDescribeOutput,
-} from '@tuple-gpt/browser-core'
-import type { ToolBinding } from '@tuple-gpt/ai-core'
-
-export type PageCapabilityId = CapabilityId
+/**
+ * `PageRef` 归 NavigationRegistry，`ArtifactRecord` 归 ArtifactStore——两个都是被实现
+ * 或用作类型标注的形状，所以留在这里而不是贴在实现旁边。
+ *
+ * 工具访问 background 的类型不在这里：那条路的契约就是 `background/api.ts` 里
+ * `BackgroundApi` 的签名本身，`client.ts` 的 `Remote<T>` 直接从它推导。
+ */
 export type PageRef = {
   tabId: number
   revision: number
   sessionId: string
   url: string
-}
-
-export interface BrowserAgentGateway {
-  listTabs(input?: BrowserListTabsInput, signal?: AbortSignal): Promise<BrowserListTabsOutput>
-  describePage(tabId: number, signal?: AbortSignal): Promise<PageDescribeOutput>
-  invoke(request: BrokerInvokeRequest, signal?: AbortSignal): Promise<BrokerInvokeResponse>
-}
-
-export interface BrowserArtifactClient {
-  readArtifact(artifactId: string, signal?: AbortSignal): Promise<BrowserArtifactReadOutput>
-  disconnect(): void
-}
-
-export interface BrowserAgentToolFactory {
-  createTools(): ToolBinding[]
 }
 
 export interface ArtifactRecord {
@@ -44,11 +22,3 @@ export interface ArtifactRecord {
   size: number
   metadata?: Record<string, unknown>
 }
-
-export type {
-  BrowserListTabsInput,
-  BrowserListTabsOutput,
-  BrokerInvokeRequest,
-  BrokerInvokeResponse,
-}
-export type { CapabilityInput, CapabilityOutput }

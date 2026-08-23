@@ -348,7 +348,9 @@ function prepareInvocation(invocation: Invocation): ToolTerminalOutcome | undefi
 
   const validation = binding.inputValidator.validate(parsed.value)
   if (!validation.success) {
-    return failed('INVALID_TOOL_ARGUMENTS', validation.error, false)
+    // Retryable: the message names the offending field and its legal values, so
+    // the model can correct the arguments on the next turn.
+    return failed('INVALID_TOOL_ARGUMENTS', validation.error, true)
   }
   part.parsedInput = structuredClone(validation.value)
   return undefined
@@ -416,7 +418,7 @@ function parseToolArguments(
         message: `Tool arguments are not valid JSON: ${
           error instanceof Error ? error.message : String(error)
         }`,
-        retryable: false,
+        retryable: true,
       },
     }
   }
@@ -426,7 +428,7 @@ function parseToolArguments(
       error: {
         code: 'INVALID_TOOL_ARGUMENTS',
         message: 'Tool arguments must be a JSON object',
-        retryable: false,
+        retryable: true,
       },
     }
   }

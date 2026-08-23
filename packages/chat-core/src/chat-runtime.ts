@@ -253,10 +253,26 @@ export function createChatRuntime(options: ChatRuntimeOptions): ChatRuntime {
     const activeRegistry = await toolRegistry()
     const bindings: ToolBinding[] = runConfig.tools.map(snapshot => {
       const active = activeRegistry.getByBindingId(snapshot.bindingId)
-      const matchingExecutor =
+      const matching =
         active && active.providerId === snapshot.providerId && active.version === snapshot.version
-          ? active.execute
+          ? active
           : undefined
+
+      // The executor and the schema must come from the same place. A
+      // Zod-authored tool validates against Zod, so replaying it against the
+      // snapshot's JSON Schema projection would hand `execute` a value its
+      // static type does not describe. Same providerId and version means the
+      // same schema by contract, so the live Zod schema is recovered alongside
+      // the executor. The snapshot's JSON Schema is the fallback for a tool that
+      // is genuinely gone, and for MCP tools, which have no Zod schema at all.
+      //
+      // The cast only claims "JSON Schema" at the type level to keep the erased
+      // executor assignable; `defineTool` still detects a Zod schema at runtime
+      // and builds the lazy projection and Zod validator from it.
+      const inputSchema = (matching?.zodSchema ?? snapshot.spec.inputSchema) as Record<
+        string,
+        unknown
+      >
 
       return defineTool({
         bindingId: snapshot.bindingId,
@@ -266,9 +282,9 @@ export function createChatRuntime(options: ChatRuntimeOptions): ChatRuntime {
         parallelSafe: snapshot.parallelSafe,
         name: snapshot.spec.name,
         description: snapshot.spec.description,
-        inputSchema: snapshot.spec.inputSchema,
+        inputSchema,
         execute:
-          matchingExecutor ??
+          matching?.execute ??
           (async () => ({
             type: 'failed',
             error: {
@@ -279,7 +295,7 @@ export function createChatRuntime(options: ChatRuntimeOptions): ChatRuntime {
           })),
       })
     })
-    return new ToolRegistry(bindings, { schemaCompiler: activeRegistry.schemaCompiler })
+    return new ToolRegistry(bindings)
   }
 
   function isTurnRunning(turnId: string | null | undefined) {

@@ -16,7 +16,7 @@ export {
   toToolBindingSnapshot,
   toToolSpec,
 } from './tools'
-export type { ToolCollection, ToolRegistryOptions } from './tools'
+export type { ToolCollection } from './tools'
 export type {
   ContentPart,
   TextContentPart,
@@ -53,8 +53,6 @@ export type {
   ToolProvider,
   ToolInputValidationResult,
   ToolResolution,
-  ToolSchemaCompileContext,
-  ToolSchemaCompiler,
   ToolSpec,
   ToolTerminalOutcome,
   Usage,
@@ -64,13 +62,6 @@ export type {
   PipelineInput,
   PipelineOutput,
 } from './types'
-
-export {
-  createZSchemaToolSchemaCompiler,
-  TOOL_SCHEMA_DIALECT,
-  TOOL_SCHEMA_DIALECT_URI,
-  ZSchemaToolSchemaCompiler,
-} from './schema/z-schema'
 
 // Pipeline
 export { createPipeline, type PipelineStep } from './pipeline'

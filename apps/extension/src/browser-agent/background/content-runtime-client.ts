@@ -7,7 +7,7 @@ import {
   type PageDescribeOutput,
   type PageInvokeRequest,
   type PageInvokeResponse,
-} from '@tuple-gpt/browser-core'
+} from '../core'
 import { BrowserAgentError, withTimeout } from '../errors'
 
 type ContentFrameInput = { frameId?: number }

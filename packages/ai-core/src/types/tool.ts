@@ -1,3 +1,5 @@
+import type * as z from 'zod'
+
 export type JsonPrimitive = string | number | boolean | null
 export type JsonValue = JsonPrimitive | JsonObject | JsonValue[]
 export interface JsonObject {
@@ -6,7 +8,14 @@ export interface JsonObject {
 
 export type ToolEffect = 'read' | 'write' | 'external'
 
-/** Serializable model-facing description of a tool. */
+/**
+ * Serializable model-facing description of a tool.
+ *
+ * `inputSchema` is always JSON Schema, never a Zod object: it is what providers
+ * receive and what `ToolBindingSnapshot` persists. For Zod-authored tools it is
+ * a lazily converted, memoized getter, so reading it is what triggers the
+ * conversion.
+ */
 export interface ToolSpec {
   name: string
   description: string
@@ -101,6 +110,18 @@ export interface ToolBinding extends ToolBindingSnapshot {
     input: JsonObject,
     context: ToolExecutionContext,
   ) => Promise<ToolExecutionResult> | ToolExecutionResult
+  /**
+   * The authored Zod schema, when the tool was declared with one.
+   *
+   * Deliberately absent from `ToolBindingSnapshot`: snapshots are persisted and
+   * must stay pure JSON. Two consumers need it:
+   * - `ToolRegistry` validates against it directly, so `execute` receives the
+   *   value its static type promises rather than a JSON-Schema-shaped
+   *   approximation.
+   * - Snapshot replay recovers it from the live binding, so a replayed call is
+   *   validated the same way the original was.
+   */
+  zodSchema?: z.ZodType
 }
 
 /**
@@ -120,19 +141,6 @@ export type ToolInputValidationResult =
 
 export interface CompiledToolInputValidator {
   validate(input: unknown): ToolInputValidationResult
-}
-
-export interface ToolSchemaCompileContext {
-  bindingId: string
-  toolName: string
-  version: number
-}
-
-export interface ToolSchemaCompiler {
-  compile(
-    schema: Record<string, unknown>,
-    context: ToolSchemaCompileContext,
-  ): CompiledToolInputValidator
 }
 
 export interface RegisteredToolBinding extends ToolBinding {

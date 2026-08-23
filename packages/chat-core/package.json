@@ -14,11 +14,13 @@
   },
   "scripts": {
     "type-check": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run --passWithNoTests",
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@tuple-gpt/ai-core": "workspace:*"
+    "@tuple-gpt/ai-core": "workspace:*",
+    "uuid": "^11.1.0",
+    "zod": "4.4.3"
   },
   "devDependencies": {
     "@tuple-gpt/config": "workspace:*",

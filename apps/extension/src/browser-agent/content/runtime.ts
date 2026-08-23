@@ -1,5 +1,4 @@
 import {
-  BrowserRpcVersion,
   CapabilitySchemas,
   ContentRpcRequestSchema,
   createRpcErrorResponse,
@@ -10,15 +9,25 @@ import {
   type CapabilityDescriptor,
   type PageIdentity,
   type PageInvokeRequest,
-} from '@tuple-gpt/browser-core'
+} from '../core'
 import { throwIfAborted } from './abort'
-import { createCapabilityRegistry, type PageRuntimeContext } from './capability-registry'
+
+export interface PageRuntimeContext {
+  document: Document
+  window: Window
+  page: PageIdentity
+  signal: AbortSignal
+}
+
+interface PageHandlers {
+  read: import('./providers/generic').GenericPageReadProvider
+  find: import('./providers/generic').GenericPageFindProvider
+}
 
 export class PageCapabilityRuntime {
-  private readonly registry = createCapabilityRegistry()
   private readonly documentId = crypto.randomUUID()
   private readonly controllers = new Map<string, AbortController>()
-  private providerLoad: Promise<void> | null = null
+  private providerLoad: Promise<PageHandlers> | null = null
   private url = location.href
   private revision = 0
 
@@ -50,26 +59,31 @@ export class PageCapabilityRuntime {
     return { document, window, page: this.page(), signal }
   }
 
+  /**
+   * Reports only which capabilities this page can serve. Page identity is the background realm's
+   * job (`NavigationRegistry`), so the identity this runtime keeps stays internal — it exists to
+   * scope pagination cursors, not to be compared against a caller's guard.
+   */
   async describe(signal: AbortSignal) {
     throwIfAborted(signal)
-    const context = this.context(signal)
-    return {
-      runtimeVersion: BrowserRpcVersion,
-      page: context.page,
-      capabilities: this.describeCapabilities(context),
-    }
+    return { capabilities: this.describeCapabilities(this.context(signal)) }
   }
 
   async invoke(request: PageInvokeRequest, signal: AbortSignal) {
     throwIfAborted(signal)
-    await this.ensureProviders()
+    const handlers = await this.ensureProviders()
     throwIfAborted(signal)
-    const output = await this.registry.invoke(
-      request.capability,
-      request.input,
-      this.context(signal),
-    )
-    return { capability: request.capability, output }
+    const context = this.context(signal)
+    if (request.capability === 'page.read') {
+      return {
+        capability: request.capability,
+        output: handlers.read.execute(request.input, context),
+      }
+    }
+    return {
+      capability: request.capability,
+      output: handlers.find.execute(request.input, context),
+    }
   }
 
   begin(requestId: string): AbortSignal {
@@ -106,7 +120,7 @@ export class PageCapabilityRuntime {
     return capabilities.sort((left, right) => left.id.localeCompare(right.id))
   }
 
-  private ensureProviders(): Promise<void> {
+  private ensureProviders(): Promise<PageHandlers> {
     if (this.providerLoad) return this.providerLoad
     const load = this.loadProviders().catch(error => {
       this.providerLoad = null
@@ -116,10 +130,12 @@ export class PageCapabilityRuntime {
     return load
   }
 
-  private async loadProviders(): Promise<void> {
+  private async loadProviders(): Promise<PageHandlers> {
     const { GenericPageFindProvider, GenericPageReadProvider } = await import('./providers/generic')
-    this.registry.register(new GenericPageReadProvider())
-    this.registry.register(new GenericPageFindProvider())
+    return {
+      read: new GenericPageReadProvider(),
+      find: new GenericPageFindProvider(),
+    }
   }
 }
 

@@ -3,7 +3,7 @@ import type {
   BrowserListTabsOutput,
   BrowserTabSummary,
   TabDescriptor,
-} from '@tuple-gpt/browser-core'
+} from '../core'
 import { BrowserAgentError } from '../errors'
 import { AccessPolicy } from './access-policy'
 
